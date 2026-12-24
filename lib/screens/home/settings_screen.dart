@@ -154,7 +154,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'VoiceLink 1.0.1',
+                          'VoiceLink 1.0.2',
                           style: textTheme.titleSmall?.copyWith(
                             color: AppColors.textDark,
                             fontWeight: FontWeight.w600,

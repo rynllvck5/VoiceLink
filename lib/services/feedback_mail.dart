@@ -12,7 +12,7 @@ enum FeedbackCategory {
 /// Builds the email link for user feedback.
 abstract final class FeedbackMail {
   /// Shown in the message details and in Settings > About.
-  static const String appVersion = '1.0.1';
+  static const String appVersion = '1.0.2';
 
   /// Build a `mailto:` link with the category in the subject and the message
   /// plus optional phone details in the body.

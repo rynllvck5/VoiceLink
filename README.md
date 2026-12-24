@@ -1,17 +1,19 @@
 # VoiceLink
 
-VoiceLink makes voice calls between two Android phones on the same local Wi-Fi network or
-hotspot. It needs no internet connection and no server.
+VoiceLink makes voice calls between two Android phones on the same Wi-Fi network or hotspot.
+It needs no internet connection and no server.
 
 ## Features
 
-- Full-duplex voice call over the local network (WebRTC, Opus mono 48 kHz, capped at 32 kbps).
-- QR code pairing. No account, no sign-in, no cloud.
+- Full-duplex voice call over the local network.
 - Works on a shared Wi-Fi network and when one phone shares its hotspot.
-- Call continues with the screen off or when the app is in the background (Android foreground
-  service with an ongoing notification and an "End call" button).
-- Mute, speakerphone and call timer.
-- In-app feedback form (opens your email app).
+- The call continues when the screen is off or the app is in the background. An ongoing
+  notification has an **End call** button.
+- Speaker button: **on** uses the loudspeaker. **off** uses the earpiece, a connected wired
+  headset, or connected Bluetooth earphones (like a normal phone call).
+- Mute and call timer.
+- QR code pairing. No account, no sign-in, no cloud.
+- No call is recorded.
 
 ## Download
 
@@ -19,8 +21,8 @@ Get the latest APK from the **Releases** page:
 <https://github.com/rynllvck5/VoiceLink/releases>
 
 1. Download `app-release.apk` on the phone.
-2. Open the file and allow "Install unknown apps" for your file manager or browser if Android
-   asks for it.
+2. Open the file. If Android asks, allow "Install unknown apps" for your file manager or
+   browser.
 3. Install and open VoiceLink.
 
 To update, install a newer APK over the old one. Your settings stay.
@@ -41,58 +43,14 @@ To update, install a newer APK over the old one. Your settings stay.
 - Microphone on both phones. Camera on the phone that scans the QR code.
 - Both phones on the same Wi-Fi or hotspot. The internet is not used.
 
-## Build from source
+## Notes
 
-You need Flutter (stable, Dart 3.14 or newer) and the Android SDK.
-
-```bash
-flutter pub get
-flutter build apk --release
-```
-
-The APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
-
-Release signing: create `android/key.properties` with your keystore details (do not commit it;
-it is in `.gitignore`):
-
-```properties
-storePassword=...
-keyPassword=...
-keyAlias=voicelink
-storeFile=voice-link-release.jks
-```
-
-Put the keystore file in `android/app/`. If `android/key.properties` is missing, the release
-build falls back to the debug key. Keep the keystore and its passwords in a safe place: every
-future update must be signed with the same key.
-
-## Publish a new release on GitHub
-
-1. Change the version in `pubspec.yaml` (for example `1.0.1+2` to `1.0.2+3`; the number after
-   `+` must go up for every release).
-2. Build the APK: `flutter build apk --release`.
-3. Commit and push the code change:
-   `git add -A && git commit -m "Version 1.0.2" && git push`.
-4. On GitHub, open the repository, click **Releases** -> **Draft a new release**.
-5. Click **Choose a tag**, type `v1.0.2`, and choose **Create new tag on publish**.
-6. Set the title (for example `VoiceLink 1.0.2`) and write short release notes.
-7. Attach `build/app/outputs/flutter-apk/app-release.apk` (drag the file into the release box).
-8. Click **Publish release**.
-
-## Project docs
-
-- `ARCHITECTURE.md` — how the app is built.
-- `TECHNICAL_DECISIONS.md` — technical choices and why.
-- `CHANGELOG.md` — changes per version.
-- `KNOWN_ISSUES.md` — limits and test results.
-- `TESTING_REPORT.md` — tests that were run.
-- `DEVELOPMENT_PLAN.md` — phases and status.
+- Some Wi-Fi routers block phone-to-phone traffic (client isolation). If the call does not
+  connect on Wi-Fi, use a phone hotspot instead.
+- To use Bluetooth earphones, connect them before or during the call. Turn the speaker button
+  off to hear the call in the earphones.
+- iOS is not built or tested yet.
 
 ## Feedback
 
 Use **Send feedback** in the app, or write to <abuan.dev5@gmail.com>.
-
-## Status
-
-- Android: works on two phones over the same Wi-Fi and over a hotspot (tested on TECNO CL7).
-- iOS: project files exist but the app is not built or tested (needs a Mac with Xcode).

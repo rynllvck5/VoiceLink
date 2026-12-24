@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../config/app_config.dart';
+import '../services/audio_route.dart';
 import 'hotspot_relay.dart';
 import 'path_check.dart';
 
@@ -31,6 +32,7 @@ class PeerConnectionService {
   bool _localDescriptionSent = false;
   bool _remoteDescriptionSet = false;
   bool _disposed = false;
+  bool _speakerOn = false;
   HotspotRelay? _relay;
   final List<RTCIceCandidate> _pendingLocalCandidates = <RTCIceCandidate>[];
   final List<RTCIceCandidate> _pendingRemoteCandidates = <RTCIceCandidate>[];
@@ -73,17 +75,11 @@ class PeerConnectionService {
       return;
     }
     if (Platform.isAndroid) {
-      await Helper.setAndroidAudioConfiguration(
-        AndroidAudioConfiguration(
-          manageAudioFocus: true,
-          androidAudioMode: AndroidAudioMode.inCommunication,
-          androidAudioStreamType: AndroidAudioStreamType.voiceCall,
-          androidAudioAttributesUsageType:
-              AndroidAudioAttributesUsageType.voiceCommunication,
-          androidAudioAttributesContentType:
-              AndroidAudioAttributesContentType.speech,
-        ),
-      );
+      try {
+        await AudioRoute.start(speakerOn: _speakerOn);
+      } on Object {
+        // Audio routing is not available on this platform.
+      }
     }
 
     final stream = await navigator.mediaDevices.getUserMedia(
@@ -258,8 +254,13 @@ class PeerConnectionService {
     if (_disposed) {
       return;
     }
+    _speakerOn = on;
     try {
-      await Helper.setSpeakerphoneOn(on);
+      if (Platform.isAndroid) {
+        await AudioRoute.setSpeakerOn(on);
+      } else if (Platform.isIOS) {
+        await Helper.setSpeakerphoneOn(on);
+      }
     } on Object {
       // Audio routing is not available on this platform.
     }
@@ -371,6 +372,12 @@ class PeerConnectionService {
       }
     }
     if (Platform.isAndroid) {
+      try {
+        await AudioRoute.stop();
+      } on Object {
+        // Audio routing is already released.
+      }
+    } else if (Platform.isIOS) {
       try {
         await Helper.setSpeakerphoneOn(false);
       } on Object {

@@ -46,3 +46,14 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Internal project documents (not published in the public repo)
+/ARCHITECTURE.md
+/CHANGELOG.md
+/DEVELOPMENT_PLAN.md
+/KNOWN_ISSUES.md
+/MASTER PROMPT.md
+/MASTER PROMPT.txt
+/PROJECT_REQUIREMENTS.md
+/TECHNICAL_DECISIONS.md
+/TESTING_REPORT.md
