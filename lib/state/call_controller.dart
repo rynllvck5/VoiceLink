@@ -1,0 +1,502 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+
+import '../background/call_background_service.dart';
+import '../config/app_config.dart';
+import '../models/call_status.dart';
+import '../signaling/protocol.dart';
+import '../webrtc/path_check.dart';
+import '../webrtc/peer_connection_service.dart';
+
+/// Which phone creates the WebRTC offer.
+enum CallRole { host, guest }
+
+/// Runs one voice call: WebRTC offer/answer/ICE over the local signaling
+/// link, the timer, mute/speaker, the local-path check and the background
+/// call service.
+class CallController extends ChangeNotifier {
+  CallController({
+    required this.role,
+    required this.peerName,
+    required this.sendSignal,
+    required Stream<SignalMessage> messages,
+    required Stream<String> closed,
+    required this.closeSignaling,
+    this.speakerOn = true,
+    PeerConnectionService Function()? peerFactory,
+    this.connectTimeout = AppConfig.callConnectTimeout,
+    this.reconnectTimeout = AppConfig.reconnectTimeout,
+  }) : _peer =
+           (peerFactory ??
+               () => PeerConnectionService(isHost: role == CallRole.host))() {
+    _messagesSub = messages.listen(_onMessageReceived);
+    _closedSub = closed.listen(_onSignalingClosed);
+  }
+
+  final CallRole role;
+
+  /// Name shown for the other device. The guest screen sets it after sign-in.
+  String peerName;
+
+  final Duration connectTimeout;
+  final Duration reconnectTimeout;
+
+  /// Send one signaling message to the other phone.
+  final bool Function(SignalMessage message) sendSignal;
+
+  /// End the signaling link.
+  final Future<void> Function() closeSignaling;
+
+  /// Current speaker setting (speakerphone on or off).
+  bool speakerOn;
+
+  final PeerConnectionService _peer;
+
+  StreamSubscription<SignalMessage>? _messagesSub;
+  StreamSubscription<String>? _closedSub;
+
+  final List<SignalMessage> _incoming = <SignalMessage>[];
+  Future<void> _messageQueue = Future<void>.value();
+
+  CallStatus _status = CallStatus.connecting;
+  bool _muted = false;
+  Duration _elapsed = Duration.zero;
+  LocalPathResult? _localPath;
+  String? _endedReason;
+  String? _pendingClosedReason;
+  Timer? _ticker;
+  Timer? _connectTimer;
+  Timer? _reconnectTimer;
+  bool _started = false;
+  bool _initialized = false;
+  bool _checkingPath = false;
+  bool _pathVerified = false;
+  bool _ended = false;
+  bool _disposed = false;
+
+  CallStatus get status => _status;
+  bool get muted => _muted;
+  Duration get elapsed => _elapsed;
+  bool get isEnded => _ended;
+
+  /// Addresses of the verified local path after the call connects.
+  LocalPathResult? get localPath => _localPath;
+
+  /// Why the call ended. Null after a normal end by this phone.
+  String? get endedReason => _endedReason;
+
+  /// Call duration as mm:ss (or hh:mm:ss after one hour).
+  String get formattedElapsed {
+    final total = _elapsed.inSeconds;
+    final hours = total ~/ 3600;
+    final minutes = (total % 3600) ~/ 60;
+    final seconds = total % 60;
+    String two(int value) => value.toString().padLeft(2, '0');
+    return hours > 0
+        ? '${two(hours)}:${two(minutes)}:${two(seconds)}'
+        : '${two(minutes)}:${two(seconds)}';
+  }
+
+  /// One line of plain text for the call screen under the timer.
+  String get detailText {
+    switch (_status) {
+      case CallStatus.connecting:
+        return 'Setting up the voice connection…';
+      case CallStatus.connected:
+        final path = _localPath;
+        return path == null
+            ? 'Voice call connected.'
+            : 'Local connection: ${path.localAddress} to '
+                  '${path.remoteAddress}';
+      case CallStatus.reconnecting:
+        return 'Connection is weak. Stay close to the other phone.';
+      case CallStatus.ended:
+        return _endedReason ?? 'The call has ended.';
+    }
+  }
+
+  /// Start the call. The call screen calls this once.
+  void start() {
+    if (_started || _disposed) {
+      return;
+    }
+    _started = true;
+    final closedReason = _pendingClosedReason;
+    if (closedReason != null) {
+      unawaited(_finish(closedReason));
+      return;
+    }
+    _connectTimer = Timer(connectTimeout, () {
+      if (_status == CallStatus.connecting) {
+        unawaited(_finish('Could not connect. Try again.'));
+      }
+    });
+    unawaited(_startBackground());
+    unawaited(_initialize());
+  }
+
+  void toggleMute() {
+    if (_ended) {
+      return;
+    }
+    _muted = !_muted;
+    _peer.setMuted(_muted);
+    notifyListeners();
+  }
+
+  void toggleSpeaker() {
+    if (_ended) {
+      return;
+    }
+    speakerOn = !speakerOn;
+    unawaited(_peer.setSpeakerOn(speakerOn));
+    notifyListeners();
+  }
+
+  /// End the call by this phone. Sends `bye` and releases all resources.
+  void endCall() {
+    if (_ended) {
+      return;
+    }
+    unawaited(_finish(null));
+  }
+
+  Future<void> _startBackground() async {
+    await CallBackgroundService.start(peerName: peerName, onEndCall: endCall);
+  }
+
+  Future<void> _initialize() async {
+    try {
+      await _peer.initialize();
+    } on Object {
+      if (!_ended && !_disposed) {
+        await _finish(
+          'Could not start the voice call. Check microphone permission '
+          'and try again.',
+        );
+      }
+      return;
+    }
+    if (_ended || _disposed) {
+      await _peer.dispose();
+      return;
+    }
+    _peer.onLocalCandidate = _onLocalCandidate;
+    _peer.onConnectionState = _onPeerConnectionState;
+    await _peer.setSpeakerOn(speakerOn);
+    if (role == CallRole.host) {
+      try {
+        final sdp = await _peer.createOffer();
+        if (_ended || _disposed) {
+          return;
+        }
+        if (!sendSignal(OfferMessage(sdp: sdp))) {
+          await _finish('Could not reach the other phone. Try again.');
+          return;
+        }
+        _peer.markLocalDescriptionSent();
+      } on Object {
+        if (!_ended && !_disposed) {
+          await _finish('Could not start the voice call. Try again.');
+        }
+        return;
+      }
+    }
+    if (_ended || _disposed) {
+      return;
+    }
+    _initialized = true;
+    final queued = List<SignalMessage>.from(_incoming);
+    _incoming.clear();
+    for (final message in queued) {
+      _enqueue(message);
+    }
+  }
+
+  void _onMessageReceived(SignalMessage message) {
+    if (_ended || _disposed) {
+      return;
+    }
+    if (!_initialized) {
+      _incoming.add(message);
+      return;
+    }
+    _enqueue(message);
+  }
+
+  void _enqueue(SignalMessage message) {
+    _messageQueue = _messageQueue.then((_) async {
+      if (_ended || _disposed) {
+        return;
+      }
+      try {
+        await _handleMessage(message);
+      } on Object {
+        await _finish('Could not set up the call. Try again.');
+      }
+    });
+  }
+
+  Future<void> _handleMessage(SignalMessage message) async {
+    switch (message) {
+      case OfferMessage(:final sdp):
+        if (role != CallRole.guest) {
+          return;
+        }
+        final answer = await _peer.acceptOffer(sdp);
+        if (_ended || _disposed) {
+          return;
+        }
+        if (!sendSignal(AnswerMessage(sdp: answer))) {
+          await _finish('The connection to the other phone was lost.');
+          return;
+        }
+        _peer.markLocalDescriptionSent();
+      case AnswerMessage(:final sdp):
+        if (role != CallRole.host) {
+          return;
+        }
+        await _peer.acceptAnswer(sdp);
+      case IceMessage(:final candidate, :final sdpMid, :final sdpMLineIndex):
+        await _peer.addRemoteCandidate(
+          candidate: candidate,
+          sdpMid: sdpMid,
+          sdpMLineIndex: sdpMLineIndex,
+        );
+      case ByeMessage():
+        await _finish('The other phone ended the call.');
+      case ErrorMessage(:final message):
+        await _finish(
+          message.trim().isEmpty
+              ? 'The other phone reported a problem.'
+              : message,
+        );
+      case AuthMessage() || AuthOkMessage():
+        return;
+    }
+  }
+
+  void _onSignalingClosed(String reason) {
+    if (_ended || _disposed) {
+      return;
+    }
+    final text = reason.trim().isEmpty
+        ? 'The other phone ended the call.'
+        : reason;
+    if (!_started) {
+      _pendingClosedReason = text;
+      return;
+    }
+    unawaited(_finish(text));
+  }
+
+  void _onLocalCandidate(RTCIceCandidate candidate) {
+    if (_ended || _disposed) {
+      return;
+    }
+    final text = candidate.candidate;
+    if (text == null || text.isEmpty) {
+      return;
+    }
+    final sent = sendSignal(
+      IceMessage(
+        candidate: text,
+        sdpMid: candidate.sdpMid,
+        sdpMLineIndex: candidate.sdpMLineIndex,
+      ),
+    );
+    if (kDebugMode && !sent) {
+      debugPrint('[OV] ICE candidate not sent: signaling is closed');
+    }
+  }
+
+  void _onPeerConnectionState(RTCPeerConnectionState state) {
+    if (_ended || _disposed) {
+      return;
+    }
+    if (kDebugMode) {
+      debugPrint('[OV] host=$role peer state: $state');
+    }
+    switch (state) {
+      case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
+        unawaited(_onConnected());
+      case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
+        _onDisconnected();
+      case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
+        unawaited(_finish('Could not connect. Try again.'));
+      case RTCPeerConnectionState.RTCPeerConnectionStateClosed:
+        unawaited(_finish('The call ended.'));
+      case RTCPeerConnectionState.RTCPeerConnectionStateNew:
+      case RTCPeerConnectionState.RTCPeerConnectionStateConnecting:
+        break;
+    }
+  }
+
+  Future<void> _onConnected() async {
+    if (_ended || _disposed) {
+      return;
+    }
+    if (_pathVerified) {
+      _reconnectTimer?.cancel();
+      _reconnectTimer = null;
+      if (_status != CallStatus.connected) {
+        _status = CallStatus.connected;
+        _startTicker();
+        notifyListeners();
+      }
+      return;
+    }
+    if (_checkingPath) {
+      return;
+    }
+    _checkingPath = true;
+    final path = await _checkLocalPath();
+    _checkingPath = false;
+    if (_ended || _disposed) {
+      return;
+    }
+    if (path == null || !path.isLocal) {
+      await _finish('Not a local connection. The call was ended.');
+      return;
+    }
+    _pathVerified = true;
+    _localPath = path;
+    _connectTimer?.cancel();
+    _connectTimer = null;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _status = CallStatus.connected;
+    _startTicker();
+    notifyListeners();
+  }
+
+  Future<LocalPathResult?> _checkLocalPath() async {
+    for (var attempt = 0; attempt < 5; attempt++) {
+      if (_ended || _disposed) {
+        return null;
+      }
+      final result = await _peer.checkLocalPath();
+      if (result != null) {
+        return result;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    return null;
+  }
+
+  void _onDisconnected() {
+    if (_ended || _disposed || _status != CallStatus.connected) {
+      return;
+    }
+    _status = CallStatus.reconnecting;
+    _ticker?.cancel();
+    _ticker = null;
+    notifyListeners();
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(reconnectTimeout, () {
+      if (_status == CallStatus.reconnecting) {
+        unawaited(_finish('Connection lost. Try again.'));
+      }
+    });
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_status != CallStatus.connected) {
+        return;
+      }
+      _elapsed += const Duration(seconds: 1);
+      if (!_disposed) {
+        notifyListeners();
+      }
+    });
+  }
+
+  Future<void> _finish(String? reason) async {
+    if (_ended) {
+      return;
+    }
+    _ended = true;
+    _cancelTimers();
+    _status = CallStatus.ended;
+    _endedReason = reason;
+    if (!_disposed) {
+      notifyListeners();
+    }
+    await _releaseResources(sendBye: true);
+  }
+
+  Future<void> _releaseResources({required bool sendBye}) async {
+    try {
+      await CallBackgroundService.stop();
+    } on Object {
+      // The service may not be running.
+    }
+    if (sendBye) {
+      try {
+        sendSignal(const ByeMessage(reason: 'ended'));
+      } on Object {
+        // The signaling link is already gone.
+      }
+    }
+    try {
+      await _peer.dispose();
+    } on Object {
+      // The peer connection is already closed.
+    }
+    try {
+      await closeSignaling();
+    } on Object {
+      // The signaling link is already closed.
+    }
+    await _cancelSubscriptions();
+  }
+
+  Future<void> _cancelSubscriptions() async {
+    final messages = _messagesSub;
+    _messagesSub = null;
+    if (messages != null) {
+      try {
+        await messages.cancel();
+      } on Object {
+        // The subscription is already cancelled.
+      }
+    }
+    final closed = _closedSub;
+    _closedSub = null;
+    if (closed != null) {
+      try {
+        await closed.cancel();
+      } on Object {
+        // The subscription is already cancelled.
+      }
+    }
+  }
+
+  void _cancelTimers() {
+    _ticker?.cancel();
+    _ticker = null;
+    _connectTimer?.cancel();
+    _connectTimer = null;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+  }
+
+  @override
+  void dispose() {
+    if (!_disposed) {
+      _disposed = true;
+      _cancelTimers();
+      if (!_ended) {
+        _ended = true;
+        unawaited(_releaseResources(sendBye: true));
+      } else {
+        unawaited(_cancelSubscriptions());
+      }
+    }
+    super.dispose();
+  }
+}
