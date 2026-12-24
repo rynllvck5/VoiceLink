@@ -57,3 +57,6 @@ app.*.map.json
 /PROJECT_REQUIREMENTS.md
 /TECHNICAL_DECISIONS.md
 /TESTING_REPORT.md
+
+# Local tooling (not published)
+/.freebuff/
