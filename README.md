@@ -1,8 +1,11 @@
 # VoiceLink
 
 VoiceLink makes voice calls between two phones on the same Wi-Fi network or hotspot.
-It needs no internet connection and no server. The main app is for Android. An unsigned iOS
-build is also available.
+It needs no internet connection and no server. VoiceLink is for Android only for now.
+
+An iPhone version is not available yet. Apple needs a paid Apple Developer account
+(99 USD per year) to sign an iPhone app. The iPhone code is kept in the project, but no
+iPhone file is published for now.
 
 ## Features
 
@@ -20,17 +23,15 @@ build is also available.
 
 ## Download
 
-Get the latest files from the **Releases** page:
+Get the latest APK from the **Releases** page:
 <https://github.com/rynllvck5/VoiceLink/releases/latest>
 
-The files have the app name and version:
-- Android: `VoiceLink-<version>.apk`, for example `VoiceLink-1.0.4.apk`.
-- iPhone: `VoiceLink-<version>-unsigned.ipa`, for example
-  `VoiceLink-1.0.4-unsigned.ipa`.
+The file has the app name and version: `VoiceLink-<version>.apk`, for example
+`VoiceLink-1.0.4.apk`.
 
 Install the same version on both phones.
 
-### How to install
+### How to install on Android
 
 1. Tap the APK file on the Releases page to download it on the phone.
 2. Open the downloaded file. Check **Downloads** or the notification bar.
@@ -47,29 +48,6 @@ To update, download the newer APK, install it over the old app, and keep your se
 Or open VoiceLink: when a new version is on GitHub, a notice appears on the Home screen
 with an **Update** button that opens the latest release.
 
-### How to install on iPhone (free, no Mac needed)
-
-Codemagic builds the iOS app on a Mac mini M2 runner and puts the unsigned IPA file on the
-Releases page. The free plan gives 250 Mac build minutes each month, and a build starts
-when a version tag (for example `v1.0.4`) is pushed. It needs no Apple Developer account to
-build. An iPhone cannot install an unsigned app as it is, so sign it with a free Apple ID:
-
-1. On the iPhone, turn on **Developer Mode**: **Settings > Privacy & Security > Developer
-   Mode**.
-2. On a Windows computer, install **Sideloadly** from <https://sideloadly.io> and install
-   **Apple Devices** from the Microsoft Store.
-3. Connect the iPhone to the computer. Open Sideloadly.
-4. Drag `VoiceLink-<version>-unsigned.ipa` into Sideloadly. Type your Apple ID. Tap **Start**.
-5. Enter your Apple ID password and the code if the iPhone asks.
-6. On the iPhone, open **Settings > General > VPN & Device Management**, trust your Apple ID,
-   then open VoiceLink.
-
-A free Apple ID signs the app for **7 days**. After 7 days, run Sideloadly again to install it
-again. A paid Apple Developer account is not needed.
-
-The iOS build is new and is not tested on a real iPhone yet. Please send feedback if you find
-a problem.
-
 ## How to use
 
 1. Put both phones on the same Wi-Fi network, or turn on the hotspot of one phone and connect
@@ -84,7 +62,7 @@ a problem.
 
 ## Requirements
 
-- Android 7.0 (API 24) or newer. iPhone with iOS 15 or newer.
+- Android 7.0 (API 24) or newer.
 - Microphone on both phones. Camera on the phone that scans the QR code.
 - Both phones on the same Wi-Fi or hotspot. The internet is not used.
 
@@ -94,8 +72,6 @@ a problem.
   connect on Wi-Fi, use a phone hotspot instead.
 - To use Bluetooth earphones, connect them before or during the call. Turn the speaker button
   off to hear the call in the earphones.
-- The iOS build comes from Codemagic as an unsigned IPA and is not tested on a real
-  iPhone yet. Use a free Apple ID with Sideloadly to install it.
 
 ## Feedback
 
