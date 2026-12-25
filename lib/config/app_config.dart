@@ -1,5 +1,18 @@
 /// App-wide constants for pairing and local signaling.
 abstract final class AppConfig {
+  /// App name shown to users.
+  static const String appName = 'VoiceLink';
+
+  /// Current app version. Keep in sync with `version` in pubspec.yaml.
+  static const String appVersion = '1.0.4';
+
+  /// GitHub repository for releases and update checks.
+  static const String githubRepo = 'rynllvck5/VoiceLink';
+  static const String releasesUrl =
+      'https://github.com/rynllvck5/VoiceLink/releases';
+  static const String latestReleaseApiUrl =
+      'https://api.github.com/repos/rynllvck5/VoiceLink/releases/latest';
+
   /// Version of the QR payload and the signaling protocol.
   static const int protocolVersion = 1;
 

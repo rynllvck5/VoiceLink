@@ -11,6 +11,7 @@ import '../../services/settings_service.dart';
 import '../../signaling/signaling_server.dart';
 import '../../state/call_controller.dart';
 import '../call/call_screen.dart';
+import '../home/how_to_use_screen.dart';
 
 enum _HostStage { loading, waiting, permissionDenied, error }
 
@@ -422,7 +423,15 @@ class _HostWaitingScreenState extends State<HostWaitingScreen>
         ),
         const SizedBox(height: 20),
         _InstructionsCard(textTheme: textTheme),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const HowToUseScreen()),
+          ),
+          icon: const Icon(Icons.help_outline),
+          label: const Text('How to use'),
+        ),
+        const SizedBox(height: 12),
         OutlinedButton(
           onPressed: () => unawaited(_cancel()),
           child: const Text('Cancel'),
@@ -457,10 +466,14 @@ class _InstructionsCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '1. Put both phones on the same Wi-Fi or hotspot.\n'
-            '2. On the other phone, tap Join Connection and scan '
-            'this QR code.\n'
-            '3. Keep this screen open.',
+            '1. Connect both phones the same way: to the same Wi-Fi '
+            'network, or connect the other phone to this phone\'s hotspot.\n'
+            '2. On the other phone, tap Join Connection, then scan this QR '
+            'code. Allow camera and microphone access.\n'
+            '3. The call starts when the other phone scans the code. Keep '
+            'this screen open until then.\n'
+            '4. Tap How to use below to choose hotspot or same Wi-Fi and see '
+            'all the steps.',
             style: textTheme.bodyMedium?.copyWith(
               color: AppColors.textDark,
               height: 1.5,

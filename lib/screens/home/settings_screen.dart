@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_colors.dart';
+import '../../config/app_config.dart';
 import '../../services/settings_service.dart';
 import 'feedback_screen.dart';
 
@@ -154,7 +155,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'VoiceLink 1.0.2',
+                          '${AppConfig.appName} ${AppConfig.appVersion}',
                           style: textTheme.titleSmall?.copyWith(
                             color: AppColors.textDark,
                             fontWeight: FontWeight.w600,
