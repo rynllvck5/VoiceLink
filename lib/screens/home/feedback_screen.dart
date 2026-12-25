@@ -21,6 +21,10 @@ class FeedbackScreen extends StatefulWidget {
   /// Category selected when the screen opens.
   final FeedbackCategory initialCategory;
 
+  /// Prefilled message for a Share Music key request.
+  static const String keyRequestTemplate =
+      'Hi, I want to request a Share Music key for my phone.';
+
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
 }
@@ -31,11 +35,16 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   bool _includeInfo = true;
   bool _triedSend = false;
   bool _sending = false;
+  bool _templateActive = false;
 
   @override
   void initState() {
     super.initState();
     _category = widget.initialCategory;
+    if (_category == FeedbackCategory.keyRequest) {
+      _messageController.text = FeedbackScreen.keyRequestTemplate;
+      _templateActive = true;
+    }
   }
 
   @override
@@ -146,6 +155,13 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               maxLines: 8,
               maxLength: 1500,
               textCapitalization: TextCapitalization.sentences,
+              onTap: () {
+                // The first tap removes the template so the user can type.
+                if (_templateActive) {
+                  _templateActive = false;
+                  _messageController.clear();
+                }
+              },
               onChanged: (_) {
                 if (_triedSend) {
                   setState(() {});
