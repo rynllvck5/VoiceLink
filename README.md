@@ -49,9 +49,10 @@ with an **Update** button that opens the latest release.
 
 ### How to install on iPhone (free, no Mac needed)
 
-GitHub Actions builds the iOS app on a Mac runner and puts the unsigned IPA file on the
-Releases page. It needs no Apple Developer account to build. An iPhone cannot install an
-unsigned app as it is, so sign it with a free Apple ID:
+Codemagic builds the iOS app on a Mac mini M2 runner and puts the unsigned IPA file on the
+Releases page. The free plan gives 250 Mac build minutes each month, and a build starts
+when a version tag (for example `v1.0.4`) is pushed. It needs no Apple Developer account to
+build. An iPhone cannot install an unsigned app as it is, so sign it with a free Apple ID:
 
 1. On the iPhone, turn on **Developer Mode**: **Settings > Privacy & Security > Developer
    Mode**.
@@ -93,7 +94,7 @@ a problem.
   connect on Wi-Fi, use a phone hotspot instead.
 - To use Bluetooth earphones, connect them before or during the call. Turn the speaker button
   off to hear the call in the earphones.
-- The iOS build comes from GitHub Actions as an unsigned IPA and is not tested on a real
+- The iOS build comes from Codemagic as an unsigned IPA and is not tested on a real
   iPhone yet. Use a free Apple ID with Sideloadly to install it.
 
 ## Feedback

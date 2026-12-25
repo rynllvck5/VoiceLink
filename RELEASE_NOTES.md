@@ -4,7 +4,7 @@
 
 - The Home screen is cleaner. **How to use**, **Settings** and **Send feedback** now sit in one
   row of small text buttons at the bottom.
-- First iOS build: `VoiceLink-1.0.4-unsigned.ipa`. It is built by GitHub Actions. It is not
+- First iOS build: `VoiceLink-1.0.4-unsigned.ipa`. It is built by Codemagic. It is not
   tested on an iPhone yet.
 
 ### Download
