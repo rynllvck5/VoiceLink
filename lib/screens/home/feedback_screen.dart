@@ -9,10 +9,17 @@ import '../../services/feedback_mail.dart';
 
 /// Screen: send a suggestion or a problem report to the developer by email.
 class FeedbackScreen extends StatefulWidget {
-  const FeedbackScreen({super.key, this.launchEmail});
+  const FeedbackScreen({
+    super.key,
+    this.launchEmail,
+    this.initialCategory = FeedbackCategory.suggestion,
+  });
 
   /// Optional injection for tests.
   final Future<bool> Function(Uri uri)? launchEmail;
+
+  /// Category selected when the screen opens.
+  final FeedbackCategory initialCategory;
 
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
@@ -20,10 +27,16 @@ class FeedbackScreen extends StatefulWidget {
 
 class _FeedbackScreenState extends State<FeedbackScreen> {
   final TextEditingController _messageController = TextEditingController();
-  FeedbackCategory _category = FeedbackCategory.suggestion;
+  late FeedbackCategory _category;
   bool _includeInfo = true;
   bool _triedSend = false;
   bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _category = widget.initialCategory;
+  }
 
   @override
   void dispose() {

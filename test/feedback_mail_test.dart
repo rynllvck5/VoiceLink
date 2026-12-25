@@ -47,7 +47,17 @@ void main() {
     expect(FeedbackCategory.values.map((c) => c.label), [
       'Suggestion',
       'Problem',
+      'Share Music key',
       'Other',
     ]);
+  });
+
+  test('key request uses its own subject', () {
+    final uri = FeedbackMail.buildUri(
+      to: 'dev@example.com',
+      category: FeedbackCategory.keyRequest,
+      message: 'I would like a Share Music key.',
+    );
+    expect(uri.query, contains('subject=VoiceLink%20feedback%3A%20Share%20Music%20key'));
   });
 }

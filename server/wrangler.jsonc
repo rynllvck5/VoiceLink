@@ -1,0 +1,12 @@
+{
+  "name": "voicelink-keys",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-25",
+  "observability": { "enabled": true },
+  "kv_namespaces": [
+    {
+      "binding": "KEYS",
+      "id": "5260bea106774818a5c7074c28283876"
+    }
+  ]
+}

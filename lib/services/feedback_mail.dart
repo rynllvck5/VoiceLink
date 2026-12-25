@@ -4,6 +4,7 @@ import '../config/app_config.dart';
 enum FeedbackCategory {
   suggestion('Suggestion'),
   problem('Problem'),
+  keyRequest('Share Music key'),
   other('Other');
 
   const FeedbackCategory(this.label);

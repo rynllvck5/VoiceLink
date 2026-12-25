@@ -2,15 +2,24 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_colors.dart';
 import '../../config/app_config.dart';
+import '../../services/feedback_mail.dart';
 import '../../services/settings_service.dart';
+import '../../services/share_music_activation.dart';
 import 'feedback_screen.dart';
 
-/// Settings screen: device name, speaker default, help, about.
+/// Settings screen: device name, speaker default, Share Music key, help, about.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, this.settingsService});
+  const SettingsScreen({
+    super.key,
+    this.settingsService,
+    this.shareMusicActivation,
+  });
 
   /// Optional injection for tests.
   final SettingsService? settingsService;
+
+  /// Optional injection for tests.
+  final ShareMusicActivation? shareMusicActivation;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -19,10 +28,17 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late final SettingsService _settings =
       widget.settingsService ?? SettingsService();
+  late final ShareMusicActivation _shareMusic =
+      widget.shareMusicActivation ?? ShareMusicActivation();
   final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _keyController = TextEditingController();
 
   bool _loaded = false;
   bool _speakerDefault = true;
+  bool _shareMusicActivated = false;
+  DateTime? _shareMusicActivatedAt;
+  bool _activating = false;
+  String? _keyError;
 
   @override
   void initState() {
@@ -33,12 +49,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _load() async {
     final name = await _settings.getDeviceName();
     final speaker = await _settings.getSpeakerDefault();
+    final activatedAt = await _shareMusic.activatedAt();
     if (!mounted) {
       return;
     }
     setState(() {
       _nameController.text = name;
       _speakerDefault = speaker;
+      _shareMusicActivated = activatedAt != null;
+      _shareMusicActivatedAt = activatedAt;
       _loaded = true;
     });
   }
@@ -46,7 +65,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _keyController.dispose();
     super.dispose();
+  }
+
+  Future<void> _activateKey() async {
+    if (_activating) {
+      return;
+    }
+    if (_keyController.text.trim().isEmpty) {
+      setState(() => _keyError = 'Enter your key first.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _activating = true;
+      _keyError = null;
+    });
+    final result = await _shareMusic.activate(_keyController.text);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _activating = false;
+      if (result.isActivated) {
+        _shareMusicActivated = true;
+        _shareMusicActivatedAt = result.activatedAt;
+        _keyController.clear();
+      } else {
+        _keyError = _activationError(result.status);
+      }
+    });
+    if (result.isActivated) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Share Music is now activated.')),
+      );
+    }
+  }
+
+  static String _activationError(ActivationStatus status) {
+    return switch (status) {
+      ActivationStatus.invalidKey =>
+        'That key is not valid. Check the key and try again.',
+      ActivationStatus.keyUsed =>
+        'That key is already used on another phone. Send feedback to reset it.',
+      ActivationStatus.offline =>
+        'No internet. Connect to the internet to activate your key.',
+      ActivationStatus.badTicket ||
+      ActivationStatus.serverError ||
+      ActivationStatus.activated =>
+        'The key server did not answer correctly. Try again later.',
+    };
+  }
+
+  void _openFeedback(FeedbackCategory category) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FeedbackScreen(initialCategory: category),
+      ),
+    );
+  }
+
+  static String _formatDate(DateTime value) {
+    final local = value.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day';
   }
 
   Future<void> _onSpeakerChanged(bool value) async {
@@ -97,6 +181,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 16),
                   const Divider(),
                   const SizedBox(height: 16),
+                  const _SectionTitle('Share Music'),
+                  if (_shareMusicActivated)
+                    _ActivatedCard(activatedAt: _shareMusicActivatedAt)
+                  else
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Enter the key from the developer to turn on '
+                            'Share Music on this phone.',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: AppColors.textDark,
+                              height: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _keyController,
+                            textCapitalization: TextCapitalization.characters,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => _activateKey(),
+                            decoration: InputDecoration(
+                              hintText: 'VL-EARLY-XXXX-XXXX-XXXX',
+                              errorText: _keyError,
+                              errorMaxLines: 3,
+                              border: const OutlineInputBorder(
+                                borderRadius: BorderRadius.all(
+                                  Radius.circular(16),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: _activating ? null : _activateKey,
+                            icon: _activating
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.key_outlined),
+                            label: const Text('Activate'),
+                          ),
+                          const SizedBox(height: 4),
+                          TextButton.icon(
+                            onPressed: () =>
+                                _openFeedback(FeedbackCategory.keyRequest),
+                            icon: const Icon(Icons.email_outlined),
+                            label: const Text('Request a key'),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'One key works on one phone. After activation, '
+                            'Share Music works without internet. New phone or '
+                            'reinstall? Send feedback to reset your key.',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.textMuted,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  const Divider(),
+                  const SizedBox(height: 16),
                   const _SectionTitle('How to connect'),
                   const _HelpCard(
                     steps: [
@@ -134,11 +295,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         'Send a suggestion or report a problem.',
                       ),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const FeedbackScreen(),
-                        ),
-                      ),
+                      onTap: () => _openFeedback(FeedbackCategory.suggestion),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -163,9 +320,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'No internet. No servers. Calls stay on your local '
-                          'network and are encrypted by WebRTC (SRTP). '
-                          'No call is recorded.',
+                          'Calls stay on your local network and are encrypted '
+                          'by WebRTC (SRTP). No call is recorded. Calls need no '
+                          'internet and no VoiceLink server.',
                           style: textTheme.bodyMedium?.copyWith(
                             color: AppColors.textMuted,
                           ),
@@ -175,6 +332,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
+      ),
+    );
+  }
+}
+
+class _ActivatedCard extends StatelessWidget {
+  const _ActivatedCard({required this.activatedAt});
+
+  final DateTime? activatedAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final date = activatedAt;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.check_circle, color: AppColors.connected),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Share Music is activated',
+                  style: textTheme.titleSmall?.copyWith(
+                    color: AppColors.textDark,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  date == null
+                      ? 'This phone can share music in calls.'
+                      : 'This phone can share music in calls. Activated on '
+                            '${_SettingsScreenState._formatDate(date)}.',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: AppColors.textMuted,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

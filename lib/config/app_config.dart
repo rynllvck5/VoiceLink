@@ -50,6 +50,15 @@ abstract final class AppConfig {
   /// Email address that receives user feedback from the app.
   static const String feedbackEmail = 'abuan.dev5@gmail.com';
 
+  /// Share Music activation server (Cloudflare Worker, see `server/`).
+  static const String shareMusicActivateUrl =
+      'https://voicelink-keys.abuanrenren4.workers.dev/activate';
+
+  /// Ed25519 public key (base64) that checks Share Music tickets offline.
+  /// The matching private key is a Worker secret (made by `server/setup.mjs`).
+  static const String shareMusicPublicKey =
+      'YkcL4qeJjy0Bk/xmW8K2Q/kuUQLjq0bVPvhyL4Jq8Kw=';
+
   /// Target audio: Opus mono, 48 kHz, capped at 32 kbps (target 24–32 kbps).
   static const int audioSampleRate = 48000;
   static const int audioChannelCount = 1;
