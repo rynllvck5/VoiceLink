@@ -24,6 +24,8 @@
     <!-- Background call: foreground service (type microphone) + call notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Share Music: foreground service with the media projection type (Android 10+). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
@@ -69,6 +71,12 @@
         <service
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
             android:foregroundServiceType="microphone"
+            android:stopWithTask="false"
+            android:exported="false" />
+        <!-- Share Music capture service (Android 10+). -->
+        <service
+            android:name=".ShareMusicService"
+            android:foregroundServiceType="mediaProjection"
             android:stopWithTask="false"
             android:exported="false" />
     </application>

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_colors.dart';
@@ -21,18 +23,78 @@ class CallScreen extends StatefulWidget {
 
 class _CallScreenState extends State<CallScreen> {
   late final CallController _controller;
+  int _lastNoticeSeq = 0;
 
   @override
   void initState() {
     super.initState();
     _controller = widget.controller;
+    _lastNoticeSeq = _controller.noticeSeq;
+    _controller.addListener(_onControllerChanged);
     _controller.start();
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     super.dispose();
+  }
+
+  /// Show a short message when the controller sets a new notice.
+  void _onControllerChanged() {
+    final seq = _controller.noticeSeq;
+    if (seq == _lastNoticeSeq) {
+      return;
+    }
+    _lastNoticeSeq = seq;
+    final message = _controller.notice;
+    if (message == null || !mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _onShareMusicPressed() async {
+    if (_controller.shareMusicBusy) {
+      return;
+    }
+    if (_controller.sharingMusic) {
+      await _controller.stopShareMusic();
+      return;
+    }
+    if (!await _controller.canStartShareMusic()) {
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    final bool? shouldContinue = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Share Music'),
+        content: const Text(
+          'VoiceLink will share the sound this phone plays from other apps '
+          '(music, videos, games) with the other phone, together with your '
+          'voice. Some apps block this. Use headphones to stop echo.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (shouldContinue == true) {
+      await _controller.startShareMusic();
+    }
   }
 
   Future<void> _confirmEndCall() async {
@@ -143,6 +205,41 @@ class _CallScreenState extends State<CallScreen> {
                                 fontSize: 14,
                               ),
                             ),
+                            if (_controller.sharingMusic) ...[
+                              const SizedBox(height: 16),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.callSurface,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.music_note,
+                                      color: AppColors.callOnSurface,
+                                      size: 18,
+                                    ),
+                                    SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        'Sharing music. Use headphones to stop '
+                                        'echo.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: AppColors.callOnSurface,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -164,8 +261,12 @@ class _CallScreenState extends State<CallScreen> {
                       CallControls(
                         muted: _controller.muted,
                         speakerOn: _controller.speakerOn,
+                        sharingMusic: _controller.sharingMusic,
+                        shareMusicBusy: _controller.shareMusicBusy,
                         onToggleMute: _controller.toggleMute,
                         onToggleSpeaker: _controller.toggleSpeaker,
+                        onToggleShareMusic: () =>
+                            unawaited(_onShareMusicPressed()),
                         onEndCall: _confirmEndCall,
                       ),
                   ],

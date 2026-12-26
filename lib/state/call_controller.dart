@@ -6,6 +6,8 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../background/call_background_service.dart';
 import '../config/app_config.dart';
 import '../models/call_status.dart';
+import '../services/share_music.dart';
+import '../services/share_music_activation.dart';
 import '../signaling/protocol.dart';
 import '../webrtc/path_check.dart';
 import '../webrtc/peer_connection_service.dart';
@@ -26,11 +28,13 @@ class CallController extends ChangeNotifier {
     required this.closeSignaling,
     this.speakerOn = true,
     PeerConnectionService Function()? peerFactory,
+    ShareMusicActivation? shareMusicActivation,
     this.connectTimeout = AppConfig.callConnectTimeout,
     this.reconnectTimeout = AppConfig.reconnectTimeout,
   }) : _peer =
            (peerFactory ??
-               () => PeerConnectionService(isHost: role == CallRole.host))() {
+               () => PeerConnectionService(isHost: role == CallRole.host))(),
+       _activation = shareMusicActivation ?? ShareMusicActivation() {
     _messagesSub = messages.listen(_onMessageReceived);
     _closedSub = closed.listen(_onSignalingClosed);
   }
@@ -53,9 +57,11 @@ class CallController extends ChangeNotifier {
   bool speakerOn;
 
   final PeerConnectionService _peer;
+  final ShareMusicActivation _activation;
 
   StreamSubscription<SignalMessage>? _messagesSub;
   StreamSubscription<String>? _closedSub;
+  StreamSubscription<String>? _shareMusicSub;
 
   final List<SignalMessage> _incoming = <SignalMessage>[];
   Future<void> _messageQueue = Future<void>.value();
@@ -75,11 +81,27 @@ class CallController extends ChangeNotifier {
   bool _pathVerified = false;
   bool _ended = false;
   bool _disposed = false;
+  bool _sharingMusic = false;
+  bool _shareMusicBusy = false;
+  String? _notice;
+  int _noticeSeq = 0;
 
   CallStatus get status => _status;
   bool get muted => _muted;
   Duration get elapsed => _elapsed;
   bool get isEnded => _ended;
+
+  /// True while this phone shares its sound in the call.
+  bool get sharingMusic => _sharingMusic;
+
+  /// True while Android shows the consent box or Share Music is stopping.
+  bool get shareMusicBusy => _shareMusicBusy;
+
+  /// Last short message for the call screen. Check [noticeSeq] for new ones.
+  String? get notice => _notice;
+
+  /// Changes each time [notice] is set.
+  int get noticeSeq => _noticeSeq;
 
   /// Addresses of the verified local path after the call connects.
   LocalPathResult? get localPath => _localPath;
@@ -153,6 +175,141 @@ class CallController extends ChangeNotifier {
     speakerOn = !speakerOn;
     unawaited(_peer.setSpeakerOn(speakerOn));
     notifyListeners();
+  }
+
+  /// True when this phone can start Share Music (a valid key ticket).
+  ///
+  /// Otherwise, puts a short message in [notice] and returns false.
+  Future<bool> canStartShareMusic() async {
+    final activated = await _activation.isActivated();
+    if (!activated) {
+      _setNotice('Share Music is not activated. Activate it in Settings.');
+      if (!_disposed) {
+        notifyListeners();
+      }
+      return false;
+    }
+    return true;
+  }
+
+  /// Ask for the Android consent and start sharing the phone sound.
+  Future<void> startShareMusic() async {
+    if (_ended || _disposed || _sharingMusic || _shareMusicBusy) {
+      return;
+    }
+    _shareMusicBusy = true;
+    if (!_disposed) {
+      notifyListeners();
+    }
+    try {
+      final activated = await _activation.isActivated();
+      if (_ended || _disposed) {
+        return;
+      }
+      if (!activated) {
+        _setNotice('Share Music is not activated. Activate it in Settings.');
+        return;
+      }
+      final status = await ShareMusic.start();
+      if (_ended || _disposed) {
+        if (status == ShareMusicStartStatus.started) {
+          await ShareMusic.stop();
+        }
+        return;
+      }
+      switch (status) {
+        case ShareMusicStartStatus.started:
+          _sharingMusic = true;
+          _shareMusicSub ??= ShareMusic.events.listen(_onShareMusicEvent);
+          try {
+            await _peer.setMusicMode(true);
+          } on Object {
+            // Keep sharing even if the phone rejects the higher bitrate.
+          }
+        case ShareMusicStartStatus.denied:
+          break;
+        case ShareMusicStartStatus.unsupported:
+          _setNotice('Share Music needs Android 10 or newer.');
+        case ShareMusicStartStatus.failed:
+          _setNotice('Could not start Share Music. Try again.');
+      }
+    } on Object {
+      _setNotice('Could not start Share Music. Try again.');
+    } finally {
+      _shareMusicBusy = false;
+      if (!_disposed) {
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Stop sharing the phone sound. The voice call continues.
+  Future<void> stopShareMusic() async {
+    if (!_sharingMusic || _shareMusicBusy) {
+      return;
+    }
+    _shareMusicBusy = true;
+    if (!_disposed) {
+      notifyListeners();
+    }
+    await _stopSharing();
+    _shareMusicBusy = false;
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  void _setNotice(String message) {
+    _notice = message;
+    _noticeSeq++;
+  }
+
+  void _onShareMusicEvent(String state) {
+    if (_disposed || _ended || !_sharingMusic) {
+      return;
+    }
+    unawaited(_handleShareMusicStopped(state));
+  }
+
+  Future<void> _handleShareMusicStopped(String state) async {
+    await _stopSharing(
+      notice: state == 'error'
+          ? 'Share Music stopped because of an error.'
+          : 'Share Music stopped.',
+    );
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  /// Stop capture, drop the music bitrate and ignore old state events.
+  Future<void> _stopSharing({String? notice}) async {
+    final wasSharing = _sharingMusic;
+    _sharingMusic = false;
+    final sub = _shareMusicSub;
+    _shareMusicSub = null;
+    if (sub != null) {
+      try {
+        await sub.cancel();
+      } on Object {
+        // The subscription is already cancelled.
+      }
+    }
+    if (wasSharing) {
+      try {
+        await ShareMusic.stop();
+      } on Object {
+        // The capture is already stopped.
+      }
+      try {
+        await _peer.setMusicMode(false);
+      } on Object {
+        // The peer connection is already closed.
+      }
+    }
+    if (notice != null) {
+      _setNotice(notice);
+    }
   }
 
   /// End the call by this phone. Sends `bye` and releases all resources.
@@ -430,6 +587,25 @@ class CallController extends ChangeNotifier {
   }
 
   Future<void> _releaseResources({required bool sendBye}) async {
+    final wasSharing = _sharingMusic;
+    _sharingMusic = false;
+    _shareMusicBusy = false;
+    final shareSub = _shareMusicSub;
+    _shareMusicSub = null;
+    if (shareSub != null) {
+      try {
+        await shareSub.cancel();
+      } on Object {
+        // The subscription is already cancelled.
+      }
+    }
+    if (wasSharing) {
+      try {
+        await ShareMusic.stop();
+      } on Object {
+        // The capture is already stopped.
+      }
+    }
     try {
       await CallBackgroundService.stop();
     } on Object {

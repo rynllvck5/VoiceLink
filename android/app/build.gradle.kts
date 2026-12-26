@@ -76,3 +76,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Needed to compile against flutter_webrtc's audio processing hook.
+    implementation("io.github.webrtc-sdk:android:150.7871.10")
+}

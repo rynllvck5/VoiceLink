@@ -63,4 +63,7 @@ abstract final class AppConfig {
   static const int audioSampleRate = 48000;
   static const int audioChannelCount = 1;
   static const int maxAudioBitrateBps = 32000;
+
+  /// Higher Opus mono bitrate while Share Music is active (64 kbps).
+  static const int musicAudioBitrateBps = 64000;
 }

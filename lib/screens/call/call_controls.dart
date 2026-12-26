@@ -2,21 +2,27 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_colors.dart';
 
-/// Round call buttons: Mute/Unmute, Speaker, End call.
+/// Round call buttons: Mute/Unmute, Speaker, Share Music, End call.
 class CallControls extends StatelessWidget {
   const CallControls({
     super.key,
     required this.muted,
     required this.speakerOn,
+    required this.sharingMusic,
+    required this.shareMusicBusy,
     required this.onToggleMute,
     required this.onToggleSpeaker,
+    required this.onToggleShareMusic,
     required this.onEndCall,
   });
 
   final bool muted;
   final bool speakerOn;
+  final bool sharingMusic;
+  final bool shareMusicBusy;
   final VoidCallback onToggleMute;
   final VoidCallback onToggleSpeaker;
+  final VoidCallback onToggleShareMusic;
   final VoidCallback onEndCall;
 
   @override
@@ -24,31 +30,51 @@ class CallControls extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _RoundCallButton(
-            icon: muted ? Icons.mic_off : Icons.mic,
-            label: muted ? 'Unmute' : 'Mute',
-            semanticLabel: muted ? 'Unmute microphone' : 'Mute microphone',
-            active: !muted,
-            onTap: onToggleMute,
+          Expanded(
+            child: _RoundCallButton(
+              icon: muted ? Icons.mic_off : Icons.mic,
+              label: muted ? 'Unmute' : 'Mute',
+              semanticLabel: muted ? 'Unmute microphone' : 'Mute microphone',
+              active: !muted,
+              onTap: onToggleMute,
+            ),
           ),
-          _RoundCallButton(
-            icon: speakerOn ? Icons.volume_up : Icons.volume_off,
-            label: 'Speaker',
-            semanticLabel: speakerOn ? 'Speaker on' : 'Speaker off',
-            active: speakerOn,
-            onTap: onToggleSpeaker,
+          Expanded(
+            child: _RoundCallButton(
+              icon: speakerOn ? Icons.volume_up : Icons.volume_off,
+              label: 'Speaker',
+              semanticLabel: speakerOn ? 'Speaker on' : 'Speaker off',
+              active: speakerOn,
+              onTap: onToggleSpeaker,
+            ),
           ),
-          _RoundCallButton(
-            icon: Icons.call_end,
-            label: 'End call',
-            semanticLabel: 'End call',
-            size: 76,
-            active: false,
-            background: AppColors.danger,
-            foreground: Colors.white,
-            onTap: onEndCall,
+          Expanded(
+            child: _RoundCallButton(
+              icon: sharingMusic
+                  ? Icons.stop_circle_outlined
+                  : Icons.music_note,
+              label: sharingMusic ? 'Stop sharing' : 'Share Music',
+              semanticLabel: sharingMusic
+                  ? 'Stop sharing music'
+                  : 'Share music in the call',
+              active: sharingMusic,
+              busy: shareMusicBusy,
+              onTap: shareMusicBusy ? null : onToggleShareMusic,
+            ),
+          ),
+          Expanded(
+            child: _RoundCallButton(
+              icon: Icons.call_end,
+              label: 'End call',
+              semanticLabel: 'End call',
+              size: 72,
+              active: false,
+              background: AppColors.danger,
+              foreground: Colors.white,
+              onTap: onEndCall,
+            ),
           ),
         ],
       ),
@@ -64,6 +90,7 @@ class _RoundCallButton extends StatelessWidget {
     required this.active,
     required this.onTap,
     this.size = 64,
+    this.busy = false,
     this.background,
     this.foreground,
   });
@@ -72,8 +99,9 @@ class _RoundCallButton extends StatelessWidget {
   final String label;
   final String semanticLabel;
   final bool active;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final double size;
+  final bool busy;
   final Color? background;
   final Color? foreground;
 
@@ -102,11 +130,19 @@ class _RoundCallButton extends StatelessWidget {
               child: SizedBox(
                 width: size,
                 height: size,
-                child: Icon(
-                  icon,
-                  color: effectiveForeground,
-                  size: size * 0.42,
-                ),
+                child: busy
+                    ? Padding(
+                        padding: EdgeInsets.all(size * 0.3),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: effectiveForeground,
+                        ),
+                      )
+                    : Icon(
+                        icon,
+                        color: effectiveForeground,
+                        size: size * 0.42,
+                      ),
               ),
             ),
           ),
@@ -115,9 +151,11 @@ class _RoundCallButton extends StatelessWidget {
         ExcludeSemantics(
           child: Text(
             label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
             style: const TextStyle(
               color: AppColors.callOnSurface,
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
             ),
           ),

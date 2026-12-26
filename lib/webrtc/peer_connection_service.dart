@@ -132,7 +132,7 @@ class PeerConnectionService {
     };
 
     _audioSender = await pc.addTrack(mic, stream);
-    await _limitAudioBitrate();
+    await _setAudioBitrate(AppConfig.maxAudioBitrateBps);
   }
 
   /// Create the offer and set it as the local description. Returns the SDP.
@@ -386,7 +386,19 @@ class PeerConnectionService {
     }
   }
 
-  Future<void> _limitAudioBitrate() async {
+  /// Raise the audio bitrate while Share Music is on, and lower it after.
+  Future<void> setMusicMode(bool musicMode) async {
+    if (_disposed) {
+      return;
+    }
+    await _setAudioBitrate(
+      musicMode
+          ? AppConfig.musicAudioBitrateBps
+          : AppConfig.maxAudioBitrateBps,
+    );
+  }
+
+  Future<void> _setAudioBitrate(int bitrateBps) async {
     final sender = _audioSender;
     if (sender == null) {
       return;
@@ -398,7 +410,7 @@ class PeerConnectionService {
         return;
       }
       for (final encoding in encodings) {
-        encoding.maxBitrate = AppConfig.maxAudioBitrateBps;
+        encoding.maxBitrate = bitrateBps;
       }
       await sender.setParameters(parameters);
     } on Object {
