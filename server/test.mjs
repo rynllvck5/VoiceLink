@@ -17,6 +17,13 @@ function memoryKv() {
     async put(key, value) {
       map.set(key, String(value));
     },
+    async list({ prefix = '', cursor } = {}) {
+      const keys = [];
+      for (const name of map.keys()) {
+        if (!prefix || name.startsWith(prefix)) keys.push({ name });
+      }
+      return { keys, list_complete: true };
+    },
   };
 }
 
@@ -123,7 +130,20 @@ async function main() {
   assert.equal(rec.usedBy, 'device-bbbb-2222');
   assert.ok(rec.activatedAt);
 
-  // 10. Unknown route.
+  // 10. Admin find by support code (first 8 characters of the device ID).
+  r = await post('/admin/find', { code: 'DEVICE-B' });
+  assert.equal(r.status, 401);
+  r = await post('/admin/find', { code: 'device-b' }, { Authorization: 'Bearer test-admin-secret' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.matches.length, 1);
+  assert.equal(r.body.matches[0].id, 'E01');
+  assert.equal(r.body.matches[0].supportCode, 'DEVICE-B');
+  r = await post('/admin/find', { code: 'NOPE0000' }, { Authorization: 'Bearer test-admin-secret' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.matches.length, 0);
+
+  // 11. Unknown route.
   r = await call('/nope');
   assert.equal(r.status, 404);
 

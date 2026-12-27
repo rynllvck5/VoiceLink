@@ -88,10 +88,10 @@ class HotspotRelay {
     return _remotes.values.first.address;
   }
 
-  /// Returns a relay when this phone is in hotspot mode (it has a hotspot
-  /// interface with a private IPv4 address and no normal Wi-Fi or Ethernet
-  /// interface). Returns null in all other cases, so the normal call code
-  /// stays the same.
+  /// Returns a relay when this phone shares its hotspot (it has a hotspot
+  /// interface with a private IPv4 address). This also works when the phone
+  /// is connected to a Wi-Fi router at the same time. Returns null in all
+  /// other cases, so the normal call code stays the same.
   static Future<HotspotRelay?> detect() async {
     final List<NetworkInterface> interfaces;
     try {
@@ -104,27 +104,20 @@ class HotspotRelay {
       return null;
     }
     String? hotspot;
-    var hasClientNetwork = false;
     for (final interface in interfaces) {
       final name = interface.name.toLowerCase();
-      if (_blockedName(name)) {
+      if (_blockedName(name) || !_hotspotName(name)) {
         continue;
       }
-      final isHotspot = _hotspotName(name);
-      final isClient = !isHotspot && _clientName(name);
       for (final address in interface.addresses) {
         final value = address.address;
         if (!SessionInfo.isPrivateIpv4(value) || value.startsWith('169.254.')) {
           continue;
         }
-        if (isHotspot) {
-          hotspot ??= value;
-        } else if (isClient) {
-          hasClientNetwork = true;
-        }
+        hotspot ??= value;
       }
     }
-    if (hasClientNetwork || hotspot == null) {
+    if (hotspot == null) {
       return null;
     }
     return HotspotRelay(hotspotAddress: hotspot);
@@ -325,8 +318,6 @@ class HotspotRelay {
       name.contains('hotspot') ||
       name.contains('swlan');
 
-  static bool _clientName(String name) =>
-      name.contains('wlan') || name.contains('wifi') || name.startsWith('eth');
 }
 
 class _LocalRelay {

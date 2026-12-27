@@ -8,6 +8,7 @@ void main() {
     required bool sharing,
     required bool busy,
     required VoidCallback onShare,
+    bool peerShares = false,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -16,6 +17,7 @@ void main() {
             muted: false,
             speakerOn: true,
             sharingMusic: sharing,
+            peerSharingMusic: peerShares,
             shareMusicBusy: busy,
             onToggleMute: () {},
             onToggleSpeaker: () {},
@@ -49,6 +51,23 @@ void main() {
     );
     expect(find.text('Stop sharing'), findsOneWidget);
     expect(find.text('Share Music'), findsNothing);
+  });
+
+  testWidgets('Share Music button is disabled when the other phone shares', (
+    tester,
+  ) async {
+    var taps = 0;
+    await pumpControls(
+      tester,
+      sharing: false,
+      busy: false,
+      peerShares: true,
+      onShare: () => taps++,
+    );
+    expect(find.text('Other shares'), findsOneWidget);
+    expect(find.text('Share Music'), findsNothing);
+    await tester.tap(find.byIcon(Icons.music_note));
+    expect(taps, 0);
   });
 
   testWidgets('Share Music button ignores taps while busy', (tester) async {

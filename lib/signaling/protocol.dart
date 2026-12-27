@@ -68,6 +68,7 @@ sealed class SignalMessage {
       OfferMessage.typeName => OfferMessage.fromJson(json),
       AnswerMessage.typeName => AnswerMessage.fromJson(json),
       IceMessage.typeName => IceMessage.fromJson(json),
+      MusicMessage.typeName => MusicMessage.fromJson(json),
       ByeMessage.typeName => ByeMessage.fromJson(json),
       ErrorMessage.typeName => ErrorMessage.fromJson(json),
       _ => throw SignalProtocolException('Unknown message type: $type'),
@@ -247,6 +248,25 @@ class IceMessage extends SignalMessage {
   };
 }
 
+/// Both directions: the sender started or stopped sharing phone sound.
+class MusicMessage extends SignalMessage {
+  const MusicMessage({required this.on});
+
+  static const String typeName = 'music';
+
+  /// True when the sender is sharing music. False when it stopped.
+  final bool on;
+
+  @override
+  String get type => typeName;
+
+  factory MusicMessage.fromJson(Map<String, dynamic> json) =>
+      MusicMessage(on: _boolField(json, 'on'));
+
+  @override
+  Map<String, Object?> toJson() => {'type': typeName, 'on': on};
+}
+
 /// Both directions: end the session.
 class ByeMessage extends SignalMessage {
   const ByeMessage({this.reason = ''});
@@ -302,6 +322,14 @@ int _intField(Map<String, dynamic> json, String key) {
   final value = json[key];
   if (value is! int) {
     throw SignalProtocolException('Field "$key" must be a number.');
+  }
+  return value;
+}
+
+bool _boolField(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value is! bool) {
+    throw SignalProtocolException('Field "$key" must be true or false.');
   }
   return value;
 }

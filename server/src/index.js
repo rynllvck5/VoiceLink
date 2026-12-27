@@ -9,6 +9,8 @@
 //   GET  /health         -> { ok: true }
 //   POST /activate       { key, deviceId } -> { ok, ticket, activatedAt, keyId }
 //   POST /admin/reset    { key }  (Authorization: Bearer <ADMIN_SECRET>)
+//   POST /admin/find     { code } (Authorization: Bearer <ADMIN_SECRET>)
+//                        -> keys used by a phone with this support code
 //
 // Tickets are Ed25519-signed JSON: base64url(payload) + "." + base64url(sig).
 // The app verifies them offline with the matching public key.
@@ -26,6 +28,9 @@ export default {
     }
     if (request.method === 'POST' && url.pathname === '/admin/reset') {
       return adminReset(request, env);
+    }
+    if (request.method === 'POST' && url.pathname === '/admin/find') {
+      return adminFind(request, env);
     }
     return json({ ok: false, code: 'not_found' }, 404);
   },
@@ -121,6 +126,50 @@ async function adminReset(request, env) {
   record.lastActivatedAt = null;
   await env.KEYS.put(kvKey, JSON.stringify(record));
   return json({ ok: true, keyId: record.id });
+}
+
+// Find keys used by a phone, from the first 8 characters of its device ID.
+// The owner then knows which key to reset and give to the user again.
+async function adminFind(request, env) {
+  const secret = env.ADMIN_SECRET;
+  const auth = request.headers.get('Authorization') || '';
+  if (!secret || auth !== 'Bearer ' + secret) {
+    return json({ ok: false, code: 'unauthorized' }, 401);
+  }
+  const body = await readJson(request);
+  if (!body) {
+    return json({ ok: false, code: 'bad_request' }, 400);
+  }
+  const code = String(body.code ?? '').trim().toUpperCase();
+  if (!/^[A-Z0-9-]{4,64}$/.test(code)) {
+    return json({ ok: false, code: 'bad_request' }, 400);
+  }
+  const matches = [];
+  let cursor;
+  do {
+    const list = await env.KEYS.list({ prefix: 'key:', cursor });
+    for (const item of list.keys) {
+      const raw = await env.KEYS.get(item.name);
+      if (!raw) continue;
+      let record;
+      try {
+        record = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+      const usedBy = String(record.usedBy ?? '');
+      if (usedBy && usedBy.toUpperCase().startsWith(code)) {
+        matches.push({
+          id: record.id,
+          supportCode: usedBy.slice(0, 8).toUpperCase(),
+          activatedAt: record.activatedAt,
+          lastActivatedAt: record.lastActivatedAt,
+        });
+      }
+    }
+    cursor = list.list_complete ? undefined : list.cursor;
+  } while (cursor);
+  return json({ ok: true, matches });
 }
 
 async function signTicket(env, payload) {

@@ -80,13 +80,17 @@ class LocalAddressService {
         return null;
       }
     }
-    if (name.contains('wlan') || name.contains('wifi')) {
+    // A phone that shares its hotspot can also be on a Wi-Fi router at the
+    // same time. The other phone joins the hotspot, so the hotspot address
+    // must come first.
+    if (name.startsWith('ap') ||
+        name.startsWith('rndis') ||
+        name.contains('softap') ||
+        name.contains('hotspot') ||
+        name.contains('swlan')) {
       return 0;
     }
-    if (name.contains('softap') ||
-        name.contains('hotspot') ||
-        name.contains('swlan') ||
-        name.contains('ap')) {
+    if (name.contains('wlan') || name.contains('wifi')) {
       return 1;
     }
     return 2;

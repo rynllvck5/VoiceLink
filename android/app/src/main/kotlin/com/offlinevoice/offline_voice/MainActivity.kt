@@ -7,6 +7,7 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import com.cloudwebrtc.webrtc.FlutterWebRTCPlugin
 import io.flutter.embedding.android.FlutterActivity
@@ -59,6 +60,13 @@ class MainActivity : FlutterActivity() {
         share.setMethodCallHandler { call, result ->
             when (call.method) {
                 "start" -> handleShareMusicStart(flutterEngine, result)
+                "deviceId" -> {
+                    val androidId = Settings.Secure.getString(
+                        applicationContext.contentResolver,
+                        Settings.Secure.ANDROID_ID,
+                    )
+                    result.success(androidId)
+                }
                 "stop" -> {
                     ShareMusicEngine.stopCapture("stopped")
                     pendingShareResult?.error(

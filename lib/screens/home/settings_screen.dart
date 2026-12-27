@@ -37,6 +37,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _speakerDefault = true;
   bool _shareMusicActivated = false;
   DateTime? _shareMusicActivatedAt;
+  String? _supportCode;
   bool _activating = false;
   String? _keyError;
 
@@ -50,6 +51,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final name = await _settings.getDeviceName();
     final speaker = await _settings.getSpeakerDefault();
     final activatedAt = await _shareMusic.activatedAt();
+    final supportCode = await _shareMusic.supportCode();
     if (!mounted) {
       return;
     }
@@ -58,6 +60,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _speakerDefault = speaker;
       _shareMusicActivated = activatedAt != null;
       _shareMusicActivatedAt = activatedAt;
+      _supportCode = supportCode;
       _loaded = true;
     });
   }
@@ -183,7 +186,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 16),
                   const _SectionTitle('Share Music'),
                   if (_shareMusicActivated)
-                    _ActivatedCard(activatedAt: _shareMusicActivatedAt)
+                    _ActivatedCard(
+                      activatedAt: _shareMusicActivatedAt,
+                      supportCode: _supportCode,
+                    )
                   else
                     Container(
                       padding: const EdgeInsets.all(16),
@@ -245,13 +251,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           const SizedBox(height: 4),
                           Text(
                             'One key works on one phone. After activation, '
-                            'Share Music works without internet. New phone or '
-                            'reinstall? Send feedback to reset your key.',
+                            'Share Music works without internet. Reinstalled? '
+                            'Enter the same key again. New phone? Send '
+                            'feedback to reset your key.',
                             style: textTheme.bodySmall?.copyWith(
                               color: AppColors.textMuted,
                               height: 1.4,
                             ),
                           ),
+                          if (_supportCode != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'Support code: $_supportCode',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: AppColors.textMuted,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -338,9 +355,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 class _ActivatedCard extends StatelessWidget {
-  const _ActivatedCard({required this.activatedAt});
+  const _ActivatedCard({required this.activatedAt, this.supportCode});
 
   final DateTime? activatedAt;
+  final String? supportCode;
 
   @override
   Widget build(BuildContext context) {
@@ -380,6 +398,16 @@ class _ActivatedCard extends StatelessWidget {
                     height: 1.4,
                   ),
                 ),
+                if (supportCode != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Support code: $supportCode',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.textMuted,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

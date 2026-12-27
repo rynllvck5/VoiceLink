@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../config/app_config.dart';
@@ -55,10 +56,7 @@ abstract final class ShareMusicTicket {
         payloadBytes,
         signature: Signature(
           signatureBytes,
-          publicKey: SimplePublicKey(
-            publicKeyBytes,
-            type: KeyPairType.ed25519,
-          ),
+          publicKey: SimplePublicKey(publicKeyBytes, type: KeyPairType.ed25519),
         ),
       );
       if (!ok) {
@@ -144,9 +142,7 @@ class ShareMusicActivation {
 
     final http = _clientFactory()..connectionTimeout = _timeout;
     try {
-      final request = await http
-          .postUrl(Uri.parse(baseUrl))
-          .timeout(_timeout);
+      final request = await http.postUrl(Uri.parse(baseUrl)).timeout(_timeout);
       request.headers.contentType = ContentType.json;
       request.write(jsonEncode({'key': key, 'deviceId': deviceId}));
       final response = await request.close().timeout(_timeout);
@@ -187,8 +183,7 @@ class ShareMusicActivation {
       }
 
       final code = data?['code'];
-      if (response.statusCode == HttpStatus.notFound ||
-          code == 'invalid_key') {
+      if (response.statusCode == HttpStatus.notFound || code == 'invalid_key') {
         return const ActivationResult(ActivationStatus.invalidKey);
       }
       if (response.statusCode == HttpStatus.conflict ||
@@ -237,16 +232,44 @@ class ShareMusicActivation {
     }
   }
 
+  /// Short code shown in Settings. It is made from the same phone ID that
+  /// the key is tied to, so it stays the same after a reinstall.
+  Future<String?> supportCode() async {
+    try {
+      final id = await _deviceId();
+      return id.substring(0, 8).toUpperCase();
+    } on Object {
+      return null;
+    }
+  }
+
+  /// A stable ID for this phone. It is made from the Android ID, so the same
+  /// phone gets the same ID after a reinstall. The user can then enter the
+  /// same key again, and the key server accepts it.
   Future<String> _deviceId() async {
     final existing = await _storage.read(key: _keyDeviceId);
     if (existing != null && existing.length >= 8) {
       return existing;
     }
-    final random = Random.secure();
-    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-    final id = bytes
-        .map((b) => b.toRadixString(16).padLeft(2, '0'))
-        .join();
+    String? id;
+    try {
+      final androidId = await const MethodChannel(
+        'com.offlinevoice.app/share_music',
+      ).invokeMethod<String>('deviceId');
+      if (androidId != null && androidId.trim().isNotEmpty) {
+        final hash = await Sha256().hash(
+          utf8.encode('voicelink:${androidId.trim()}'),
+        );
+        id = hash.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      }
+    } on Object {
+      id = null;
+    }
+    if (id == null) {
+      final random = Random.secure();
+      final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+      id = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    }
     await _storage.write(key: _keyDeviceId, value: id);
     return id;
   }

@@ -33,7 +33,7 @@ class CallController extends ChangeNotifier {
     this.reconnectTimeout = AppConfig.reconnectTimeout,
   }) : _peer =
            (peerFactory ??
-               () => PeerConnectionService(isHost: role == CallRole.host))(),
+           () => PeerConnectionService(isHost: role == CallRole.host))(),
        _activation = shareMusicActivation ?? ShareMusicActivation() {
     _messagesSub = messages.listen(_onMessageReceived);
     _closedSub = closed.listen(_onSignalingClosed);
@@ -82,6 +82,7 @@ class CallController extends ChangeNotifier {
   bool _ended = false;
   bool _disposed = false;
   bool _sharingMusic = false;
+  bool _peerSharingMusic = false;
   bool _shareMusicBusy = false;
   String? _notice;
   int _noticeSeq = 0;
@@ -93,6 +94,9 @@ class CallController extends ChangeNotifier {
 
   /// True while this phone shares its sound in the call.
   bool get sharingMusic => _sharingMusic;
+
+  /// True while the other phone shares its sound in the call.
+  bool get peerSharingMusic => _peerSharingMusic;
 
   /// True while Android shows the consent box or Share Music is stopping.
   bool get shareMusicBusy => _shareMusicBusy;
@@ -181,6 +185,13 @@ class CallController extends ChangeNotifier {
   ///
   /// Otherwise, puts a short message in [notice] and returns false.
   Future<bool> canStartShareMusic() async {
+    if (_peerSharingMusic) {
+      _setNotice('The other phone is already sharing music.');
+      if (!_disposed) {
+        notifyListeners();
+      }
+      return false;
+    }
     final activated = await _activation.isActivated();
     if (!activated) {
       _setNotice('Share Music is not activated. Activate it in Settings.');
@@ -195,6 +206,13 @@ class CallController extends ChangeNotifier {
   /// Ask for the Android consent and start sharing the phone sound.
   Future<void> startShareMusic() async {
     if (_ended || _disposed || _sharingMusic || _shareMusicBusy) {
+      return;
+    }
+    if (_peerSharingMusic) {
+      _setNotice('The other phone is already sharing music.');
+      if (!_disposed) {
+        notifyListeners();
+      }
       return;
     }
     _shareMusicBusy = true;
@@ -220,6 +238,7 @@ class CallController extends ChangeNotifier {
       switch (status) {
         case ShareMusicStartStatus.started:
           _sharingMusic = true;
+          sendSignal(const MusicMessage(on: true));
           _shareMusicSub ??= ShareMusic.events.listen(_onShareMusicEvent);
           try {
             await _peer.setMusicMode(true);
@@ -296,6 +315,11 @@ class CallController extends ChangeNotifier {
       }
     }
     if (wasSharing) {
+      try {
+        sendSignal(const MusicMessage(on: false));
+      } on Object {
+        // The signaling link is already gone.
+      }
       try {
         await ShareMusic.stop();
       } on Object {
@@ -422,6 +446,11 @@ class CallController extends ChangeNotifier {
           sdpMid: sdpMid,
           sdpMLineIndex: sdpMLineIndex,
         );
+      case MusicMessage(:final on):
+        _peerSharingMusic = on;
+        if (!_disposed) {
+          notifyListeners();
+        }
       case ByeMessage():
         await _finish('The other phone ended the call.');
       case ErrorMessage(:final message):

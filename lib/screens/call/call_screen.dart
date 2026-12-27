@@ -61,6 +61,9 @@ class _CallScreenState extends State<CallScreen> {
     if (_controller.shareMusicBusy) {
       return;
     }
+    if (_controller.peerSharingMusic && !_controller.sharingMusic) {
+      return;
+    }
     if (_controller.sharingMusic) {
       await _controller.stopShareMusic();
       return;
@@ -240,6 +243,40 @@ class _CallScreenState extends State<CallScreen> {
                                 ),
                               ),
                             ],
+                            if (_controller.peerSharingMusic) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.callSurface,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.music_note,
+                                      color: AppColors.callOnSurface,
+                                      size: 18,
+                                    ),
+                                    SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        'The other phone is sharing music.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: AppColors.callOnSurface,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -262,6 +299,7 @@ class _CallScreenState extends State<CallScreen> {
                         muted: _controller.muted,
                         speakerOn: _controller.speakerOn,
                         sharingMusic: _controller.sharingMusic,
+                        peerSharingMusic: _controller.peerSharingMusic,
                         shareMusicBusy: _controller.shareMusicBusy,
                         onToggleMute: _controller.toggleMute,
                         onToggleSpeaker: _controller.toggleSpeaker,

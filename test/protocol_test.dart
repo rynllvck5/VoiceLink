@@ -79,6 +79,14 @@ void main() {
       expect(decodedBare.sdpMLineIndex, isNull);
     });
 
+    test('music round trip', () {
+      for (final on in [true, false]) {
+        final decoded = SignalMessage.decode(MusicMessage(on: on).encode());
+        expect(decoded, isA<MusicMessage>());
+        expect((decoded as MusicMessage).on, on);
+      }
+    });
+
     test('bye round trip', () {
       const message = ByeMessage(reason: 'user_ended');
       final decoded = SignalMessage.decode(message.encode());
@@ -167,9 +175,8 @@ void main() {
         throwsProtocol(),
       );
       expect(
-        () => SignalMessage.decode(
-          '{"type":"ice","candidate":{"candidate":5}}',
-        ),
+        () =>
+            SignalMessage.decode('{"type":"ice","candidate":{"candidate":5}}'),
         throwsProtocol(),
       );
     });
@@ -181,10 +188,15 @@ void main() {
       expect(() => SignalMessage.decode(big.encode()), throwsProtocol());
     });
 
-    test('offer over 64 KB', () {
-      final big = OfferMessage(
-        sdp: 'x' * (AppConfig.maxSdpMessageBytes + 10),
+    test('music with wrong field type', () {
+      expect(
+        () => SignalMessage.decode('{"type":"music","on":"yes"}'),
+        throwsProtocol(),
       );
+    });
+
+    test('offer over 64 KB', () {
+      final big = OfferMessage(sdp: 'x' * (AppConfig.maxSdpMessageBytes + 10));
       expect(() => SignalMessage.decode(big.encode()), throwsProtocol());
     });
 

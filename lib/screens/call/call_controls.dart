@@ -9,6 +9,7 @@ class CallControls extends StatelessWidget {
     required this.muted,
     required this.speakerOn,
     required this.sharingMusic,
+    required this.peerSharingMusic,
     required this.shareMusicBusy,
     required this.onToggleMute,
     required this.onToggleSpeaker,
@@ -19,6 +20,7 @@ class CallControls extends StatelessWidget {
   final bool muted;
   final bool speakerOn;
   final bool sharingMusic;
+  final bool peerSharingMusic;
   final bool shareMusicBusy;
   final VoidCallback onToggleMute;
   final VoidCallback onToggleSpeaker;
@@ -27,6 +29,7 @@ class CallControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sharedByPeer = peerSharingMusic && !sharingMusic;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: Row(
@@ -55,13 +58,17 @@ class CallControls extends StatelessWidget {
               icon: sharingMusic
                   ? Icons.stop_circle_outlined
                   : Icons.music_note,
-              label: sharingMusic ? 'Stop sharing' : 'Share Music',
+              label: sharingMusic
+                  ? 'Stop sharing'
+                  : (sharedByPeer ? 'Other shares' : 'Share Music'),
               semanticLabel: sharingMusic
                   ? 'Stop sharing music'
-                  : 'Share music in the call',
+                  : (sharedByPeer
+                        ? 'The other phone is sharing music'
+                        : 'Share music in the call'),
               active: sharingMusic,
               busy: shareMusicBusy,
-              onTap: shareMusicBusy ? null : onToggleShareMusic,
+              onTap: shareMusicBusy || sharedByPeer ? null : onToggleShareMusic,
             ),
           ),
           Expanded(
@@ -114,35 +121,40 @@ class _RoundCallButton extends StatelessWidget {
         foreground ??
         (active ? AppColors.callBackground : AppColors.callOnSurface);
 
+    final disabled = onTap == null && !busy;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(
-          button: true,
-          label: semanticLabel,
-          excludeSemantics: true,
-          child: Material(
-            color: effectiveBackground,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              child: SizedBox(
-                width: size,
-                height: size,
-                child: busy
-                    ? Padding(
-                        padding: EdgeInsets.all(size * 0.3),
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
+        Opacity(
+          opacity: disabled ? 0.4 : 1,
+          child: Semantics(
+            button: true,
+            label: semanticLabel,
+            excludeSemantics: true,
+            child: Material(
+              color: effectiveBackground,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                child: SizedBox(
+                  width: size,
+                  height: size,
+                  child: busy
+                      ? Padding(
+                          padding: EdgeInsets.all(size * 0.3),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: effectiveForeground,
+                          ),
+                        )
+                      : Icon(
+                          icon,
                           color: effectiveForeground,
+                          size: size * 0.42,
                         ),
-                      )
-                    : Icon(
-                        icon,
-                        color: effectiveForeground,
-                        size: size * 0.42,
-                      ),
+                ),
               ),
             ),
           ),
