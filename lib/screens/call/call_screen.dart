@@ -11,6 +11,120 @@ import 'call_controls.dart';
 /// Screen 3: Active Voice Call.
 ///
 /// Shows the real call: status, timer, mute, speaker and End call.
+/// Simple confirm pop-up for the call screen.
+///
+/// A rounded card with an icon, a title, one short sentence and two buttons
+/// that always sit side by side.
+class _ConfirmDialog extends StatelessWidget {
+  const _ConfirmDialog({
+    required this.icon,
+    required this.title,
+    required this.message,
+    required this.confirmLabel,
+    required this.destructive,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final String confirmLabel;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = destructive ? AppColors.danger : AppColors.primary;
+    return Dialog(
+      backgroundColor: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: accent, size: 26),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.textDark,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.textMuted,
+                fontSize: 15,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(context).pop(false),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.textDark,
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      textStyle: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(context).pop(true),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      textStyle: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: Text(confirmLabel),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class CallScreen extends StatefulWidget {
   const CallScreen({super.key, required this.controller});
 
@@ -74,28 +188,13 @@ class _CallScreenState extends State<CallScreen> {
     if (!mounted) {
       return;
     }
-    final bool? shouldContinue = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Share Music'),
-        content: const Text(
-          'VoiceLink will share the sound this phone plays from other apps '
-          '(music, videos, games) with the other phone, together with your '
-          'voice. Some apps block this. Use headphones to stop echo.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
+    final shouldContinue = await _showConfirmDialog(
+      icon: Icons.music_note,
+      title: 'Share Music',
+      message: 'Share the sound this phone plays with the other phone.',
+      confirmLabel: 'Continue',
     );
-    if (shouldContinue == true) {
+    if (shouldContinue) {
       await _controller.startShareMusic();
     }
   }
@@ -104,26 +203,36 @@ class _CallScreenState extends State<CallScreen> {
     if (_controller.isEnded) {
       return;
     }
-    final bool? shouldEnd = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('End call?'),
-        content: const Text('The voice call will stop.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('End call'),
-          ),
-        ],
-      ),
+    final shouldEnd = await _showConfirmDialog(
+      icon: Icons.call_end,
+      title: 'End call?',
+      message: 'This will stop the call and music sharing.',
+      confirmLabel: 'End call',
+      destructive: true,
     );
-    if (shouldEnd == true) {
+    if (shouldEnd) {
       _controller.endCall();
     }
+  }
+
+  Future<bool> _showConfirmDialog({
+    required IconData icon,
+    required String title,
+    required String message,
+    required String confirmLabel,
+    bool destructive = false,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => _ConfirmDialog(
+        icon: icon,
+        title: title,
+        message: message,
+        confirmLabel: confirmLabel,
+        destructive: destructive,
+      ),
+    );
+    return result == true;
   }
 
   void _goHome() {
