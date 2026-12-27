@@ -4,7 +4,7 @@ abstract final class AppConfig {
   static const String appName = 'VoiceLink';
 
   /// Current app version. Keep in sync with `version` in pubspec.yaml.
-  static const String appVersion = '1.1.2';
+  static const String appVersion = '1.1.3';
 
   /// GitHub repository for releases and update checks.
   static const String githubRepo = 'rynllvck5/VoiceLink';

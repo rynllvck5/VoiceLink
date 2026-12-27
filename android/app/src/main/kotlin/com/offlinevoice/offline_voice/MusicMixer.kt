@@ -64,6 +64,13 @@ class MusicMixer(
                 }
                 i++
             }
+            // Keep the music close to live: if more than MAX_BUFFERED_MS waits,
+            // drop the oldest part instead of playing it late.
+            val maxBuffered = sourceRate * MAX_BUFFERED_MS / 1000
+            if (size > maxBuffered) {
+                head = (head + (size - maxBuffered)) % ring.size
+                size = maxBuffered
+            }
         }
     }
 
@@ -172,6 +179,9 @@ class MusicMixer(
     }
 
     companion object {
+        /** Most captured music that may wait before it is mixed (40 ms). */
+        private const val MAX_BUFFERED_MS = 40
+
         /** Music is multiplied by this while the host speaks (about -12 dB). */
         private const val DUCK_GAIN = 0.25f
 

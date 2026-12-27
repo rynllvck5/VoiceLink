@@ -26,7 +26,7 @@ import com.cloudwebrtc.webrtc.audio.AudioProcessingAdapter
  */
 object ShareMusicEngine {
     const val SAMPLE_RATE = 48000
-    private const val READ_SAMPLES = 960 // 20 ms of mono 16-bit sound
+    private const val READ_SAMPLES = 480 // 10 ms of mono 16-bit sound
     private const val MUSIC_VOLUME = 0.85f
 
     private val mixer = MusicMixer(SAMPLE_RATE)
@@ -112,7 +112,10 @@ object ShareMusicEngine {
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
             )
-            val bufferBytes = maxOf(minBuffer, READ_SAMPLES * 2 * 4)
+            // Keep the capture buffer small so the music waits as little as
+            // possible before it is mixed into the call. At least two read
+            // blocks of room stay so a short thread delay does not drop sound.
+            val bufferBytes = maxOf(minBuffer, READ_SAMPLES * 2 * 2)
             val audioRecord = AudioRecord.Builder()
                 .setAudioFormat(format)
                 .setBufferSizeInBytes(bufferBytes)
