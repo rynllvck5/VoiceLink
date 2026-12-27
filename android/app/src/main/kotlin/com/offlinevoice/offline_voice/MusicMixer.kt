@@ -12,7 +12,13 @@ import kotlin.math.sqrt
  * WebRTC calls [process] for each 10 ms microphone frame after its echo
  * canceller and gain control, so the music is not changed by them. WebRTC
  * keeps these samples as 16-bit values in Float (range -32768 to 32767).
- * The music is lowered by about 12 dB while the host speaks (ducking).
+ *
+ * While the host speaks, the music is lowered by about 12 dB (ducking).
+ * The speech test compares the microphone level with a background level.
+ * The background level follows steady sound, such as the music that leaks
+ * from this phone's speaker into the microphone, so loud music alone does
+ * not lower the music. Short pauses in speech hold the music down for a
+ * moment, so the level does not jump between words.
  */
 class MusicMixer(
     private val sourceRate: Int = ShareMusicEngine.SAMPLE_RATE,
@@ -25,6 +31,10 @@ class MusicMixer(
     @Volatile
     private var active = false
     private var voice = 0f
+    private var floor = 0f
+    private var micSmooth = 0f
+    private var aboveCount = 0
+    private var holdFrames = 0
 
     /** Turn mixing on or off and empty the music buffer. */
     fun setActive(on: Boolean) {
@@ -32,7 +42,7 @@ class MusicMixer(
             active = on
             head = 0
             size = 0
-            voice = 0f
+            resetVoice()
         }
     }
 
@@ -62,7 +72,15 @@ class MusicMixer(
     }
 
     override fun reset(newRate: Int) {
-        synchronized(lock) { voice = 0f }
+        synchronized(lock) { resetVoice() }
+    }
+
+    private fun resetVoice() {
+        voice = 0f
+        floor = 0f
+        micSmooth = 0f
+        aboveCount = 0
+        holdFrames = 0
     }
 
     override fun process(numBands: Int, numFrames: Int, buffer: ByteBuffer) {
@@ -81,11 +99,37 @@ class MusicMixer(
             val v = floats.get(i)
             sum += v * v
         }
-        val speaking = sqrt(sum / count) > VOICE_THRESHOLD
+        val micLevel = sqrt(sum / count).toFloat()
 
         synchronized(lock) {
-            // Fast attack and slow release, so the music does not jump.
-            val target = if (speaking) 1f else 0f
+            // Smooth the level a little so one short peak does not count.
+            micSmooth += (micLevel - micSmooth) * MIC_SMOOTH
+
+            // Speech must be clearly above the background (about +3.5 dB).
+            val speaking = micSmooth > maxOf(SPEECH_MIN, floor * FLOOR_FACTOR)
+            if (speaking) {
+                aboveCount++
+            } else {
+                aboveCount = 0
+            }
+
+            // Track the background: drop fast, rise slowly while it is quiet.
+            // A loud steady sound for STEADY_FRAMES is background too, such as
+            // music from the speaker, so the music is not lowered by itself.
+            if (micSmooth < floor) {
+                floor += (micSmooth - floor) * FLOOR_FALL
+            } else if (!speaking) {
+                floor += (micSmooth - floor) * FLOOR_RISE
+            } else if (aboveCount >= STEADY_FRAMES) {
+                floor += (micSmooth - floor) * FLOOR_STEADY
+            }
+
+            if (speaking) {
+                holdFrames = HOLD_FRAMES
+            } else if (holdFrames > 0) {
+                holdFrames--
+            }
+            val target = if (holdFrames > 0) 1f else 0f
             val rate = if (target > voice) ATTACK else RELEASE
             voice += (target - voice) * rate
             val musicGain = 1f - voice * (1f - DUCK_GAIN)
@@ -131,10 +175,30 @@ class MusicMixer(
         /** Music is multiplied by this while the host speaks (about -12 dB). */
         private const val DUCK_GAIN = 0.25f
 
-        /** Microphone level (RMS, 16-bit range) that counts as speech. */
-        private const val VOICE_THRESHOLD = 500f
-        private const val ATTACK = 0.25f
-        private const val RELEASE = 0.04f
+        /** Lowest microphone level (RMS, 16-bit range) that counts as speech. */
+        private const val SPEECH_MIN = 500f
+
+        /** Speech must be this many times above the background level. */
+        private const val FLOOR_FACTOR = 1.5f
+
+        /** Microphone level smoothing for each 10 ms frame. */
+        private const val MIC_SMOOTH = 0.3f
+
+        /** Background level drops fast and rises slowly. */
+        private const val FLOOR_FALL = 0.05f
+        private const val FLOOR_RISE = 0.004f
+
+        /** A loud steady sound for 0.8 s is background, so follow it quickly. */
+        private const val FLOOR_STEADY = 0.2f
+        private const val STEADY_FRAMES = 80
+
+        /** Keep the music down for 350 ms after speech stops. */
+        private const val HOLD_FRAMES = 35
+
+        /** Fast ducking when speech starts, slower return when it stops. */
+        private const val ATTACK = 0.35f
+        private const val RELEASE = 0.06f
+
         private const val MIN_SAMPLE = -32768f
         private const val MAX_SAMPLE = 32767f
     }
