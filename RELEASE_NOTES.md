@@ -18,19 +18,38 @@
 
 ### Download
 
-- Android: **`VoiceLink-1.1.1.apk`**
+VoiceLink needs **Android 7.0 or newer**. Pick one file:
+
+- **Most phones:** `VoiceLink-1.1.1-arm64-v8a.apk` (36 MB)
+- **Older 32-bit phones:** `VoiceLink-1.1.1-armeabi-v7a.apk` (27 MB)
+- **Any phone (big file):** `VoiceLink-1.1.1.apk` (100 MB)
+
+SHA-256 (to check the download):
+
+- arm64-v8a: `bb3b622263a60b54ea6f8acd2889060e76cca9104cfe86e5e879d8dc1b91baf0`
+- armeabi-v7a: `8d2004d7248fb8181633e9045c57658605515c3be317c1fb59ac35acf33e8435`
+- Universal: `c25db8c91d1ca04f89246b4b8f217075f75b1556d0ff2ddd5b02564eb5e502f5`
 
 VoiceLink is for Android only for now. There is no iPhone file on this release.
 
 ### How to install on Android
 
-1. Tap `VoiceLink-1.1.1.apk` to download it.
+1. Tap a file to download it.
 2. Open the downloaded file. Check **Downloads** or the notification bar.
 3. If Android asks, allow **Install unknown apps** (or **Allow from this source**) for your
    browser or file manager.
 4. If Play Protect shows **"Unsafe app blocked"** or says the app was not checked, tap
    **More details** and then **Install anyway**.
 5. Open VoiceLink and allow the microphone permission.
+
+### If you see "App not installed as package appears to be invalid"
+
+- The download is most likely not complete. Delete the file and download it again.
+  Use Wi-Fi and keep the screen on until the download finishes.
+- Make sure the file size matches the size above.
+- Your phone must be Android 7.0 or newer.
+- If an older test copy of VoiceLink is on the phone, uninstall it first, then install
+  again.
 
 ### How to use Share Music
 

@@ -34,7 +34,9 @@ android {
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://flutter.dev/to/apk-splits)
+        // is added automatically by Flutter (armeabi-v7a 1000, arm64-v8a 2000, x86_64 4000).
+        // Keep the build number in pubspec.yaml above 4007 so a universal APK can update
+        // a split install. (https://flutter.dev/to/apk-splits)
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -46,6 +48,11 @@ android {
                 keyPassword = keystoreProperties["keyPassword"] as String
                 storeFile = file(keystoreProperties["storeFile"] as String)
                 storePassword = keystoreProperties["storePassword"] as String
+                // Sign with all schemes: v1 for old phones and some OEM installers,
+                // v2 for Android 7+, v3 for Android 9+.
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
