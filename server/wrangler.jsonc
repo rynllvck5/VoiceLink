@@ -3,6 +3,8 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-25",
   "observability": { "enabled": true },
+  // Daily check: free keys whose phone stopped using the app.
+  "triggers": { "crons": ["0 3 * * *"] },
   "kv_namespaces": [
     {
       "binding": "KEYS",

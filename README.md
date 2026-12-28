@@ -13,12 +13,16 @@ iPhone file is published for now.
 - Works on a shared Wi-Fi network and when one phone shares its hotspot.
 - The call continues when the screen is off or the app is in the background. An ongoing
   notification has an **End call** button.
-- Speaker button: **on** uses the loudspeaker. **off** uses the earpiece, a connected wired
-  headset, or connected Bluetooth earphones (like a normal phone call).
+- Audio output button: **Speaker** (loudspeaker), **Phone** (earpiece) or **Headset**.
+  With a wired or Bluetooth headset connected, tap it to pick another output. Without a
+  headset, tap it to switch between the loudspeaker and the earpiece.
 - Mute and call timer.
 - QR code pairing. No account, no sign-in, no cloud.
 - **How to use** button with steps for hotspot and same Wi-Fi.
-- Shows a notice when a newer version is on the Releases page.
+- Mandatory update notice when a newer version is on the Releases page.
+- What's New bell on the Home screen with the release notes of the installed version.
+- Share Music keys are revalidated about every 7 days. Open the app with internet at
+  least once a month. Keys from phones that stopped using the app are freed after 30 days.
 - No call is recorded.
 
 ## Download
@@ -45,8 +49,9 @@ Install the same version on both phones.
 5. Tap **Install**, then **Open**.
 
 To update, download the newer APK, install it over the old app, and keep your settings.
-Or open VoiceLink: when a new version is on GitHub, a notice appears on the Home screen
-with an **Update** button that opens the latest release.
+Or open VoiceLink: when a new version is on GitHub, an **Update Required** pop-up
+appears with an **Update Now** button that opens the latest release. The pop-up
+cannot be closed until the app is updated.
 
 ## How to use
 
@@ -70,8 +75,8 @@ with an **Update** button that opens the latest release.
 
 - Some Wi-Fi routers block phone-to-phone traffic (client isolation). If the call does not
   connect on Wi-Fi, use a phone hotspot instead.
-- To use Bluetooth earphones, connect them before or during the call. Turn the speaker button
-  off to hear the call in the earphones.
+- To use Bluetooth earphones or a headset, connect them before or during the call. The
+  audio button shows **Headset**. Tap it to choose the loudspeaker, phone or headset.
 
 ## Feedback
 

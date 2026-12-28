@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:offline_voice/screens/call/call_controls.dart';
+import 'package:offline_voice/services/audio_route.dart';
 
 void main() {
   Future<void> pumpControls(
@@ -9,18 +10,22 @@ void main() {
     required bool busy,
     required VoidCallback onShare,
     bool peerShares = false,
+    AudioOutputMode audioMode = AudioOutputMode.loudspeaker,
+    bool headsetAvailable = false,
+    VoidCallback? onAudio,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: CallControls(
             muted: false,
-            speakerOn: true,
+            audioOutput: audioMode,
+            headsetAvailable: headsetAvailable,
             sharingMusic: sharing,
             peerSharingMusic: peerShares,
             shareMusicBusy: busy,
             onToggleMute: () {},
-            onToggleSpeaker: () {},
+            onAudioPressed: onAudio ?? () {},
             onToggleShareMusic: onShare,
             onEndCall: () {},
           ),
@@ -80,5 +85,60 @@ void main() {
     );
     await tester.tap(find.byType(CircularProgressIndicator));
     expect(taps, 0);
+  });
+
+  testWidgets('Audio button shows the active output icon and label', (
+    tester,
+  ) async {
+    var taps = 0;
+    await pumpControls(
+      tester,
+      sharing: false,
+      busy: false,
+      onShare: () {},
+      audioMode: AudioOutputMode.loudspeaker,
+      onAudio: () => taps++,
+    );
+    expect(find.byIcon(Icons.volume_up), findsOneWidget);
+    expect(find.text('Speaker'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.volume_up));
+    expect(taps, 1);
+
+    await pumpControls(
+      tester,
+      sharing: false,
+      busy: false,
+      onShare: () {},
+      audioMode: AudioOutputMode.phone,
+      onAudio: () => taps++,
+    );
+    expect(find.byIcon(Icons.phone), findsOneWidget);
+    expect(find.text('Phone'), findsOneWidget);
+
+    await pumpControls(
+      tester,
+      sharing: false,
+      busy: false,
+      onShare: () {},
+      audioMode: AudioOutputMode.headset,
+      headsetAvailable: true,
+      onAudio: () => taps++,
+    );
+    expect(find.byIcon(Icons.headset), findsOneWidget);
+    expect(find.text('Headset'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_drop_down), findsOneWidget);
+  });
+
+  testWidgets('Audio button has no menu arrow without a headset', (
+    tester,
+  ) async {
+    await pumpControls(
+      tester,
+      sharing: false,
+      busy: false,
+      onShare: () {},
+      headsetAvailable: false,
+    );
+    expect(find.byIcon(Icons.arrow_drop_down), findsNothing);
   });
 }

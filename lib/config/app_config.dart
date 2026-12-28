@@ -4,14 +4,20 @@ abstract final class AppConfig {
   static const String appName = 'VoiceLink';
 
   /// Current app version. Keep in sync with `version` in pubspec.yaml.
-  static const String appVersion = '1.1.4';
+  static const String appVersion = '1.1.7';
 
   /// GitHub repository for releases and update checks.
   static const String githubRepo = 'rynllvck5/VoiceLink';
   static const String releasesUrl =
       'https://github.com/rynllvck5/VoiceLink/releases';
+  static const String latestReleasePageUrl =
+      'https://github.com/rynllvck5/VoiceLink/releases/latest';
   static const String latestReleaseApiUrl =
       'https://api.github.com/repos/rynllvck5/VoiceLink/releases/latest';
+
+  /// API URL of the release for one version tag, for example `v1.1.6`.
+  static String releaseTagApiUrl(String tag) =>
+      'https://api.github.com/repos/rynllvck5/VoiceLink/releases/tags/$tag';
 
   /// Version of the QR payload and the signaling protocol.
   static const int protocolVersion = 1;
@@ -50,9 +56,15 @@ abstract final class AppConfig {
   /// Email address that receives user feedback from the app.
   static const String feedbackEmail = 'abuan.dev5@gmail.com';
 
+  /// Developer social media profiles (Settings > Connect with Me).
+  static const String facebookUrl = 'https://www.facebook.com/ren.dev.2026';
+  static const String tiktokUrl = 'https://www.tiktok.com/@_rrnvck';
+
   /// Share Music activation server (Cloudflare Worker, see `server/`).
   static const String shareMusicActivateUrl =
       'https://voicelink-keys.abuanrenren4.workers.dev/activate';
+  static const String shareMusicRevalidateUrl =
+      'https://voicelink-keys.abuanrenren4.workers.dev/revalidate';
 
   /// Ed25519 public key (base64) that checks Share Music tickets offline.
   /// The matching private key is a Worker secret (made by `server/setup.mjs`).

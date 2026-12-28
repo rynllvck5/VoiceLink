@@ -32,7 +32,8 @@ class PeerConnectionService {
   bool _localDescriptionSent = false;
   bool _remoteDescriptionSet = false;
   bool _disposed = false;
-  bool _speakerOn = false;
+  AudioOutputMode _audioMode = AudioOutputMode.loudspeaker;
+  bool _audioStarted = false;
   HotspotRelay? _relay;
   final List<RTCIceCandidate> _pendingLocalCandidates = <RTCIceCandidate>[];
   final List<RTCIceCandidate> _pendingRemoteCandidates = <RTCIceCandidate>[];
@@ -76,7 +77,8 @@ class PeerConnectionService {
     }
     if (Platform.isAndroid) {
       try {
-        await AudioRoute.start(speakerOn: _speakerOn);
+        await AudioRoute.start(mode: _audioMode);
+        _audioStarted = true;
       } on Object {
         // Audio routing is not available on this platform.
       }
@@ -249,17 +251,25 @@ class PeerConnectionService {
     track.enabled = !muted;
   }
 
-  /// Switch the speakerphone on or off.
-  Future<void> setSpeakerOn(bool on) async {
+  /// Audio output to use when call audio starts.
+  void setInitialAudioMode(AudioOutputMode mode) {
+    _audioMode = mode;
+  }
+
+  /// Switch the call sound to [mode] (loudspeaker, phone or headset).
+  Future<void> setAudioMode(AudioOutputMode mode) async {
     if (_disposed) {
       return;
     }
-    _speakerOn = on;
+    _audioMode = mode;
+    if (!_audioStarted) {
+      return;
+    }
     try {
       if (Platform.isAndroid) {
-        await AudioRoute.setSpeakerOn(on);
+        await AudioRoute.select(mode);
       } else if (Platform.isIOS) {
-        await Helper.setSpeakerphoneOn(on);
+        await Helper.setSpeakerphoneOn(mode == AudioOutputMode.loudspeaker);
       }
     } on Object {
       // Audio routing is not available on this platform.
@@ -371,6 +381,7 @@ class PeerConnectionService {
         // The relay sockets are already closed.
       }
     }
+    _audioStarted = false;
     if (Platform.isAndroid) {
       try {
         await AudioRoute.stop();

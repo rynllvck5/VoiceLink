@@ -6,6 +6,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../background/call_background_service.dart';
 import '../config/app_config.dart';
 import '../models/call_status.dart';
+import '../services/audio_route.dart';
 import '../services/share_music.dart';
 import '../services/share_music_activation.dart';
 import '../signaling/protocol.dart';
@@ -26,7 +27,7 @@ class CallController extends ChangeNotifier {
     required Stream<SignalMessage> messages,
     required Stream<String> closed,
     required this.closeSignaling,
-    this.speakerOn = true,
+    bool speakerOn = true,
     PeerConnectionService Function()? peerFactory,
     ShareMusicActivation? shareMusicActivation,
     this.connectTimeout = AppConfig.callConnectTimeout,
@@ -37,6 +38,10 @@ class CallController extends ChangeNotifier {
        _activation = shareMusicActivation ?? ShareMusicActivation() {
     _messagesSub = messages.listen(_onMessageReceived);
     _closedSub = closed.listen(_onSignalingClosed);
+    _audioOutput = speakerOn
+        ? AudioOutputMode.loudspeaker
+        : AudioOutputMode.phone;
+    _audioRouteSub = AudioRoute.events.listen(_onAudioRouteChanged);
   }
 
   final CallRole role;
@@ -53,14 +58,12 @@ class CallController extends ChangeNotifier {
   /// End the signaling link.
   final Future<void> Function() closeSignaling;
 
-  /// Current speaker setting (speakerphone on or off).
-  bool speakerOn;
-
   final PeerConnectionService _peer;
   final ShareMusicActivation _activation;
 
   StreamSubscription<SignalMessage>? _messagesSub;
   StreamSubscription<String>? _closedSub;
+  StreamSubscription<AudioRouteState>? _audioRouteSub;
   StreamSubscription<String>? _shareMusicSub;
 
   final List<SignalMessage> _incoming = <SignalMessage>[];
@@ -81,6 +84,8 @@ class CallController extends ChangeNotifier {
   bool _pathVerified = false;
   bool _ended = false;
   bool _disposed = false;
+  late AudioOutputMode _audioOutput;
+  bool _headsetAvailable = false;
   bool _sharingMusic = false;
   bool _peerSharingMusic = false;
   bool _shareMusicBusy = false;
@@ -91,6 +96,15 @@ class CallController extends ChangeNotifier {
   bool get muted => _muted;
   Duration get elapsed => _elapsed;
   bool get isEnded => _ended;
+
+  /// Active audio output: loudspeaker, phone (earpiece) or headset.
+  AudioOutputMode get audioOutput => _audioOutput;
+
+  /// True when a wired, USB or Bluetooth headset is connected.
+  bool get headsetAvailable => _headsetAvailable;
+
+  /// True when the loudspeaker is the active output.
+  bool get speakerOn => _audioOutput == AudioOutputMode.loudspeaker;
 
   /// True while this phone shares its sound in the call.
   bool get sharingMusic => _sharingMusic;
@@ -172,12 +186,55 @@ class CallController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Switch between the loudspeaker and the phone earpiece.
   void toggleSpeaker() {
     if (_ended) {
       return;
     }
-    speakerOn = !speakerOn;
-    unawaited(_peer.setSpeakerOn(speakerOn));
+    final next = _audioOutput == AudioOutputMode.loudspeaker
+        ? AudioOutputMode.phone
+        : AudioOutputMode.loudspeaker;
+    unawaited(selectAudioOutput(next));
+  }
+
+  /// Switch the call sound to [mode]. Android can change the mode again
+  /// when the selected output is not available.
+  Future<void> selectAudioOutput(AudioOutputMode mode) async {
+    if (_ended || _disposed) {
+      return;
+    }
+    if (mode == AudioOutputMode.headset && !_headsetAvailable) {
+      return;
+    }
+    if (mode != _audioOutput) {
+      _audioOutput = mode;
+      notifyListeners();
+    }
+    try {
+      await _peer.setAudioMode(mode);
+    } on Object {
+      // Keep the state that Android reports.
+    }
+  }
+
+  void _onAudioRouteChanged(AudioRouteState state) {
+    if (_disposed || _ended) {
+      return;
+    }
+    final notice = state.notice;
+    final hasNotice = notice != null && notice.isNotEmpty;
+    if (hasNotice) {
+      _setNotice(notice);
+    }
+    if (state.mode == _audioOutput &&
+        state.headsetAvailable == _headsetAvailable) {
+      if (hasNotice) {
+        notifyListeners();
+      }
+      return;
+    }
+    _audioOutput = state.mode;
+    _headsetAvailable = state.headsetAvailable;
     notifyListeners();
   }
 
@@ -349,6 +406,7 @@ class CallController extends ChangeNotifier {
   }
 
   Future<void> _initialize() async {
+    _peer.setInitialAudioMode(_audioOutput);
     try {
       await _peer.initialize();
     } on Object {
@@ -366,7 +424,6 @@ class CallController extends ChangeNotifier {
     }
     _peer.onLocalCandidate = _onLocalCandidate;
     _peer.onConnectionState = _onPeerConnectionState;
-    await _peer.setSpeakerOn(speakerOn);
     if (role == CallRole.host) {
       try {
         final sdp = await _peer.createOffer();
@@ -675,6 +732,15 @@ class CallController extends ChangeNotifier {
     if (closed != null) {
       try {
         await closed.cancel();
+      } on Object {
+        // The subscription is already cancelled.
+      }
+    }
+    final audioRoute = _audioRouteSub;
+    _audioRouteSub = null;
+    if (audioRoute != null) {
+      try {
+        await audioRoute.cancel();
       } on Object {
         // The subscription is already cancelled.
       }

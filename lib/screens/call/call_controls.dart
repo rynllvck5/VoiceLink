@@ -1,29 +1,41 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_colors.dart';
+import '../../services/audio_route.dart';
 
-/// Round call buttons: Mute/Unmute, Speaker, Share Music, End call.
+/// Icon for an audio output mode.
+IconData audioOutputIcon(AudioOutputMode mode) => switch (mode) {
+  AudioOutputMode.loudspeaker => Icons.volume_up,
+  AudioOutputMode.phone => Icons.phone,
+  AudioOutputMode.headset => Icons.headset,
+};
+
+/// Round call buttons: Mute/Unmute, audio output, Share Music, End call.
 class CallControls extends StatelessWidget {
   const CallControls({
     super.key,
     required this.muted,
-    required this.speakerOn,
+    required this.audioOutput,
+    required this.headsetAvailable,
     required this.sharingMusic,
     required this.peerSharingMusic,
     required this.shareMusicBusy,
     required this.onToggleMute,
-    required this.onToggleSpeaker,
+    required this.onAudioPressed,
     required this.onToggleShareMusic,
     required this.onEndCall,
   });
 
   final bool muted;
-  final bool speakerOn;
+  final AudioOutputMode audioOutput;
+  final bool headsetAvailable;
   final bool sharingMusic;
   final bool peerSharingMusic;
   final bool shareMusicBusy;
   final VoidCallback onToggleMute;
-  final VoidCallback onToggleSpeaker;
+
+  /// Toggle loudspeaker/phone, or open the output menu when a headset is on.
+  final VoidCallback onAudioPressed;
   final VoidCallback onToggleShareMusic;
   final VoidCallback onEndCall;
 
@@ -46,11 +58,12 @@ class CallControls extends StatelessWidget {
           ),
           Expanded(
             child: _RoundCallButton(
-              icon: speakerOn ? Icons.volume_up : Icons.volume_off,
-              label: 'Speaker',
-              semanticLabel: speakerOn ? 'Speaker on' : 'Speaker off',
-              active: speakerOn,
-              onTap: onToggleSpeaker,
+              icon: audioOutputIcon(audioOutput),
+              label: audioOutput.shortLabel,
+              semanticLabel: 'Audio output: ${audioOutput.menuLabel}',
+              active: true,
+              showMenuHint: headsetAvailable,
+              onTap: onAudioPressed,
             ),
           ),
           Expanded(
@@ -98,6 +111,7 @@ class _RoundCallButton extends StatelessWidget {
     required this.onTap,
     this.size = 64,
     this.busy = false,
+    this.showMenuHint = false,
     this.background,
     this.foreground,
   });
@@ -109,6 +123,9 @@ class _RoundCallButton extends StatelessWidget {
   final VoidCallback? onTap;
   final double size;
   final bool busy;
+
+  /// Shows a small down arrow when a menu opens on tap.
+  final bool showMenuHint;
   final Color? background;
   final Color? foreground;
 
@@ -149,10 +166,25 @@ class _RoundCallButton extends StatelessWidget {
                             color: effectiveForeground,
                           ),
                         )
-                      : Icon(
-                          icon,
-                          color: effectiveForeground,
-                          size: size * 0.42,
+                      : Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Icon(
+                              icon,
+                              color: effectiveForeground,
+                              size: size * 0.42,
+                            ),
+                            if (showMenuHint)
+                              Positioned(
+                                right: size * 0.12,
+                                bottom: size * 0.12,
+                                child: Icon(
+                                  Icons.arrow_drop_down,
+                                  color: effectiveForeground,
+                                  size: size * 0.28,
+                                ),
+                              ),
+                          ],
                         ),
                 ),
               ),

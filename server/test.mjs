@@ -143,7 +143,90 @@ async function main() {
   assert.equal(r.status, 200);
   assert.equal(r.body.matches.length, 0);
 
-  // 11. Unknown route.
+  // 11. Revalidate with the saved key refreshes lastValidatedAt and ticket.
+  const beforeValidate = JSON.parse(KEYS.map.get('key:' + hash)).lastValidatedAt;
+  r = await post('/revalidate', { key: keyA, deviceId: 'device-bbbb-2222' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true);
+  assert.ok(r.body.ticket);
+  assert.equal(r.body.keyId, 'E01');
+  assert.ok(r.body.validatedAt);
+  assert.equal(r.body.revalidateAfterDays, 7);
+  assert.equal(r.body.revalidateSoon, false);
+  const afterValidate = JSON.parse(KEYS.map.get('key:' + hash)).lastValidatedAt;
+  assert.ok(afterValidate >= beforeValidate);
+
+  // 12. Revalidate with keyId only (installs that saved only the ticket).
+  r = await post('/revalidate', { keyId: 'E01', deviceId: 'device-bbbb-2222' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true);
+  assert.ok(r.body.ticket);
+
+  // 13. Another phone cannot revalidate this key.
+  r = await post('/revalidate', { key: keyA, deviceId: 'device-cccc-3333' });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.code, 'key_used');
+
+  // 14. Unknown key is invalid.
+  r = await post('/revalidate', { key: 'VL-EARLY-ZZZZ-ZZZZ-ZZZZ', deviceId: 'device-bbbb-2222' });
+  assert.equal(r.status, 404);
+  assert.equal(r.body.code, 'invalid_key');
+
+  // 15. Inactive for more than 30 days: revalidate reclaims the key.
+  const old = new Date(Date.now() - 31 * 86400 * 1000).toISOString();
+  let stale = JSON.parse(KEYS.map.get('key:' + hash));
+  stale.lastValidatedAt = old;
+  stale.lastActivatedAt = old;
+  stale.activatedAt = old;
+  await KEYS.put('key:' + hash, JSON.stringify(stale));
+  r = await post('/revalidate', { key: keyA, deviceId: 'device-bbbb-2222' });
+  assert.equal(r.status, 410);
+  assert.equal(r.body.code, 'key_reclaimed');
+  stale = JSON.parse(KEYS.map.get('key:' + hash));
+  assert.equal(stale.usedBy, null);
+  assert.equal(stale.activatedAt, null);
+  assert.equal(stale.lastValidatedAt, null);
+  // A new phone can claim the reclaimed key.
+  r = await post('/activate', { key: keyA, deviceId: 'device-cccc-3333' });
+  assert.equal(r.status, 200);
+
+  // 16. Inactive key is freed by /activate too (old app never revalidated).
+  const keyB = 'VL-EARLY-BBBB-CCCC-DDDD';
+  const hashB = createHash('sha256').update(keyB.replace(/[^A-Z0-9]/g, '')).digest('hex');
+  await KEYS.put(
+    'key:' + hashB,
+    JSON.stringify({
+      id: 'E02',
+      batch: 'first',
+      usedBy: 'device-old-9999',
+      activatedAt: old,
+      lastActivatedAt: old,
+      lastValidatedAt: old,
+    }),
+  );
+  r = await post('/activate', { key: keyB, deviceId: 'device-new-4444' });
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(KEYS.map.get('key:' + hashB)).usedBy, 'device-new-4444');
+
+  // 17. Daily cron frees inactive keys and keeps active ones.
+  const keyC = 'VL-EARLY-CCCC-DDDD-EEEE';
+  const hashC = createHash('sha256').update(keyC.replace(/[^A-Z0-9]/g, '')).digest('hex');
+  await KEYS.put(
+    'key:' + hashC,
+    JSON.stringify({
+      id: 'E03',
+      batch: 'first',
+      usedBy: 'device-old-5555',
+      activatedAt: old,
+      lastActivatedAt: old,
+      lastValidatedAt: old,
+    }),
+  );
+  await worker.scheduled({}, env);
+  assert.equal(JSON.parse(KEYS.map.get('key:' + hashC)).usedBy, null);
+  assert.equal(JSON.parse(KEYS.map.get('key:' + hashB)).usedBy, 'device-new-4444');
+
+  // 18. Unknown route.
   r = await call('/nope');
   assert.equal(r.status, 404);
 

@@ -16,6 +16,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var audioRoute: AudioRouteManager? = null
+    private var routeChannel: MethodChannel? = null
     private var shareChannel: MethodChannel? = null
     private var pendingShareResult: MethodChannel.Result? = null
 
@@ -27,22 +28,33 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         disableWebRtcAudioRouting()
-        val route = AudioRouteManager(applicationContext)
+        val route = AudioRouteManager(applicationContext) { mode, headsetAvailable, notice ->
+            val payload = mutableMapOf<String, Any?>(
+                "mode" to mode,
+                "headsetAvailable" to headsetAvailable,
+            )
+            if (notice != null) {
+                payload["notice"] = notice
+            }
+            routeChannel?.invokeMethod("routeChanged", payload)
+        }
         audioRoute = route
-        MethodChannel(
+        val channel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.offlinevoice.app/audio_route",
-        ).setMethodCallHandler { call, result ->
+        )
+        routeChannel = channel
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "start" -> {
-                    val speakerOn = call.argument<Boolean>("speakerOn") ?: false
-                    route.start(speakerOn)
-                    result.success(null)
+                    val mode = call.argument<String>("mode") ?: "loudspeaker"
+                    route.start(mode)
+                    result.success(route.stateMap())
                 }
-                "setSpeakerOn" -> {
-                    val speakerOn = call.argument<Boolean>("speakerOn") ?: false
-                    route.setSpeakerOn(speakerOn)
-                    result.success(null)
+                "select" -> {
+                    val mode = call.argument<String>("mode") ?: "loudspeaker"
+                    route.select(mode)
+                    result.success(route.stateMap())
                 }
                 "stop" -> {
                     route.stop()
@@ -224,6 +236,8 @@ class MainActivity : FlutterActivity() {
         pendingShareResult = null
         audioRoute?.stop()
         audioRoute = null
+        routeChannel?.setMethodCallHandler(null)
+        routeChannel = null
         super.onDestroy()
     }
 

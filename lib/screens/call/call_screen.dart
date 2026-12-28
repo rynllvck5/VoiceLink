@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_colors.dart';
 import '../../models/call_status.dart';
+import '../../services/audio_route.dart';
 import '../../state/call_controller.dart';
 import '../../widgets/status_pill.dart';
 import 'call_controls.dart';
@@ -125,6 +126,41 @@ class _ConfirmDialog extends StatelessWidget {
   }
 }
 
+/// One choice in the audio output menu.
+class _AudioOptionTile extends StatelessWidget {
+  const _AudioOptionTile({required this.mode, required this.onTap});
+
+  final AudioOutputMode mode;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      leading: Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(
+          color: AppColors.infoBackground,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(audioOutputIcon(mode), color: AppColors.primary, size: 22),
+      ),
+      title: Text(
+        mode.menuLabel,
+        style: const TextStyle(
+          color: AppColors.textDark,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      onTap: onTap,
+    );
+  }
+}
+
 class CallScreen extends StatefulWidget {
   const CallScreen({super.key, required this.controller});
 
@@ -196,6 +232,78 @@ class _CallScreenState extends State<CallScreen> {
     );
     if (shouldContinue) {
       await _controller.startShareMusic();
+    }
+  }
+
+  Future<void> _onAudioPressed() async {
+    final controller = _controller;
+    if (controller.isEnded) {
+      return;
+    }
+    if (!controller.headsetAvailable) {
+      // No headset: switch between the loudspeaker and the earpiece.
+      controller.toggleSpeaker();
+      return;
+    }
+    final active = controller.audioOutput;
+    final options = AudioOutputMode.values
+        .where((mode) => mode != active)
+        .where(
+          (mode) => mode != AudioOutputMode.headset || controller.headsetAvailable,
+        )
+        .toList();
+    if (options.isEmpty) {
+      return;
+    }
+    final chosen = await showModalBottomSheet<AudioOutputMode>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.textMuted.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(8, 0, 8, 4),
+                  child: Text(
+                    'Audio output',
+                    style: TextStyle(
+                      color: AppColors.textDark,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                for (final mode in options)
+                  _AudioOptionTile(
+                    mode: mode,
+                    onTap: () => Navigator.of(sheetContext).pop(mode),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (chosen != null && mounted) {
+      await _controller.selectAudioOutput(chosen);
     }
   }
 
@@ -406,12 +514,13 @@ class _CallScreenState extends State<CallScreen> {
                     else
                       CallControls(
                         muted: _controller.muted,
-                        speakerOn: _controller.speakerOn,
+                        audioOutput: _controller.audioOutput,
+                        headsetAvailable: _controller.headsetAvailable,
                         sharingMusic: _controller.sharingMusic,
                         peerSharingMusic: _controller.peerSharingMusic,
                         shareMusicBusy: _controller.shareMusicBusy,
                         onToggleMute: _controller.toggleMute,
-                        onToggleSpeaker: _controller.toggleSpeaker,
+                        onAudioPressed: () => unawaited(_onAudioPressed()),
                         onToggleShareMusic: () =>
                             unawaited(_onShareMusicPressed()),
                         onEndCall: _confirmEndCall,

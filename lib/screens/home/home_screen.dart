@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/app_colors.dart';
-import '../../config/app_config.dart';
 import '../../services/update_service.dart';
+import '../../services/whats_new_service.dart';
+import '../../widgets/whats_new_sheet.dart';
 import '../host/host_waiting_screen.dart';
 import '../join/qr_scan_screen.dart';
 import 'feedback_screen.dart';
@@ -14,59 +14,83 @@ import 'settings_screen.dart';
 
 /// Screen 1: Home.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.updateService = const UpdateService()});
+  const HomeScreen({super.key, this.whatsNewService});
 
   /// Optional injection for tests.
-  final UpdateService updateService;
+  final WhatsNewService? whatsNewService;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  UpdateInfo? _update;
-  bool _openingUpdate = false;
+  late final WhatsNewService _whatsNew =
+      widget.whatsNewService ?? WhatsNewService();
+  ReleaseNotes? _notes;
+  bool _whatsNewUnread = false;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_checkForUpdate());
+    unawaited(_loadWhatsNew());
   }
 
-  Future<void> _checkForUpdate() async {
-    final info = await widget.updateService.checkForUpdate();
-    if (!mounted || info == null) {
+  Future<void> _loadWhatsNew() async {
+    final notes = await _whatsNew.load();
+    if (!mounted) {
       return;
     }
-    setState(() => _update = info);
+    final unread = notes == null
+        ? false
+        : await _whatsNew.isUnread(notes.version);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _notes = notes;
+      _whatsNewUnread = unread;
+    });
   }
 
-  Future<void> _openUpdate() async {
-    final info = _update;
-    if (info == null || _openingUpdate) {
-      return;
+  Future<void> _openWhatsNew() async {
+    var notes = _notes;
+    if (notes == null) {
+      notes = await _whatsNew.load();
+      if (!mounted) {
+        return;
+      }
+      if (notes == null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                "No What's New notes for this version yet. "
+                'Connect to the internet and try again.',
+              ),
+            ),
+          );
+        return;
+      }
+      setState(() => _notes = notes);
     }
-    setState(() => _openingUpdate = true);
-    var opened = false;
-    try {
-      opened = await launchUrl(
-        Uri.parse(info.releaseUrl),
-        mode: LaunchMode.externalApplication,
-      );
-    } on Object {
-      opened = false;
+    final current = notes;
+    await _whatsNew.markViewed(current.version);
+    if (mounted && _whatsNewUnread) {
+      setState(() => _whatsNewUnread = false);
     }
     if (!mounted) {
       return;
     }
-    setState(() => _openingUpdate = false);
-    if (!opened) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Open ${info.releaseUrl} in your browser to update.'),
-        ),
-      );
-    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => WhatsNewSheet(notes: current),
+    );
   }
 
   void _openCreate() {
@@ -106,11 +130,18 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.topRight,
+                child: _WhatsNewButton(
+                  unread: _whatsNewUnread,
+                  onTap: () => unawaited(_openWhatsNew()),
+                ),
+              ),
+              const SizedBox(height: 4),
               Center(
                 child: Semantics(
                   label: 'VoiceLink logo',
@@ -147,14 +178,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: AppColors.textMuted,
                 ),
               ),
-              if (_update != null) ...[
-                const SizedBox(height: 20),
-                _UpdateCard(
-                  update: _update!,
-                  busy: _openingUpdate,
-                  onUpdate: _openUpdate,
-                ),
-              ],
               const SizedBox(height: 32),
               FilledButton.icon(
                 onPressed: _openCreate,
@@ -201,6 +224,59 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
+/// Bell button at the top of Home: opens the What's New notes for the
+/// installed version. A red dot shows when the notes were not viewed yet.
+class _WhatsNewButton extends StatelessWidget {
+  const _WhatsNewButton({required this.unread, required this.onTap});
+
+  final bool unread;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = unread
+        ? "What's New: new notes to read"
+        : "What's New";
+    return Semantics(
+      button: true,
+      label: label,
+      child: IconButton(
+        onPressed: onTap,
+        tooltip: "What's New",
+        padding: const EdgeInsets.all(6),
+        constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        icon: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            const Icon(
+              Icons.notifications_outlined,
+              color: AppColors.textDark,
+              size: 22,
+            ),
+            if (unread)
+              Positioned(
+                top: -1,
+                right: -2,
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: AppColors.danger,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.background, width: 1.5),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Small footer link, used for How to use, Settings and Send feedback.
 class _FooterAction extends StatelessWidget {
   const _FooterAction({
@@ -229,72 +305,6 @@ class _FooterAction extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [Icon(icon, size: 17), const SizedBox(width: 4), Text(label)],
-      ),
-    );
-  }
-}
-
-class _UpdateCard extends StatelessWidget {
-  const _UpdateCard({
-    required this.update,
-    required this.busy,
-    required this.onUpdate,
-  });
-
-  final UpdateInfo update;
-  final bool busy;
-  final VoidCallback onUpdate;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.infoBackground,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.system_update, color: AppColors.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'New version ${update.version} is available',
-                      style: textTheme.titleSmall?.copyWith(
-                        color: AppColors.textDark,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'You have ${AppConfig.appVersion}. Open the latest '
-                      'release and install the new APK.',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: AppColors.textDark,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: busy ? null : onUpdate,
-            icon: const Icon(Icons.download),
-            label: Text(busy ? 'Opening…' : 'Update'),
-          ),
-        ],
       ),
     );
   }
